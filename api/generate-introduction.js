@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import { AzureOpenAI } from "openai";
 import { logAzureUsage } from "./utils/tokenLogger.js";
+import { createAnthropicMessage, getAnthropicConfig } from "./utils/anthropic.js";
 
 export default async function handler(req, res) {
   // --- CORS headers ---
@@ -47,29 +47,12 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Prompt is required" });
   }
 
-  const azureApiKey = process.env.AZURE_OPENAI_API_KEY;
-  const endpoint = process.env.AZURE_OPENAI_ENDPOINT;
-  const apiVersion = process.env.AZURE_OPENAI_API_VERSION;
-  const deployment = process.env.AZURE_OPENAI_DEPLOYMENT;
+  const anthropicConfig = getAnthropicConfig();
 
-  if (!azureApiKey) {
+  if (!anthropicConfig) {
     return res.status(200).json({
       success: true,
-      introduction: "This is a mock introduction. Please set AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT, and AZURE_OPENAI_DEPLOYMENT in your environment.",
-    });
-  }
-
-  const missingAzureConfig = [
-    !endpoint && "AZURE_OPENAI_ENDPOINT",
-    !apiVersion && "AZURE_OPENAI_API_VERSION",
-    !deployment && "AZURE_OPENAI_DEPLOYMENT",
-  ].filter(Boolean);
-
-  if (missingAzureConfig.length > 0) {
-    return res.status(500).json({
-      success: false,
-      error: "Azure OpenAI configuration is missing on the server.",
-      missing: missingAzureConfig,
+      introduction: "This is a mock introduction. Please configure the Anthropic credentials in your server environment.",
     });
   }
 
@@ -124,29 +107,18 @@ export default async function handler(req, res) {
     }
   }
 
-  const openai = new AzureOpenAI({
-    endpoint: endpoint,
-    apiKey: azureApiKey,
-    apiVersion: apiVersion,
-    deployment: deployment,
-  });
-
-  const requestPayload = {
-    messages: [
-      { role: "system", content: "You are a professional career coach." },
-      { role: "user", content: prompt },
-    ],
-    max_completion_tokens: process.env.AZURE_MAX_TOKENS ? parseInt(process.env.AZURE_MAX_TOKENS, 10) : 800,
-  };
-
   const startTime = Date.now();
-  let azureResponse;
+  let anthropicResponse;
 
   try {
-    azureResponse = await openai.chat.completions.create(requestPayload);
+    anthropicResponse = await createAnthropicMessage({
+      system: "You are a professional career coach.",
+      messages: [{ role: "user", content: prompt }],
+      maxTokens: process.env.AZURE_MAX_TOKENS ? parseInt(process.env.AZURE_MAX_TOKENS, 10) : 800,
+    });
     const responseTimeMs = Date.now() - startTime;
 
-    console.log("AZURE USAGE:", azureResponse.usage);
+    console.log("ANTHROPIC USAGE:", anthropicResponse.usage);
 
     // Await log success
     try {
@@ -156,10 +128,10 @@ export default async function handler(req, res) {
         email: email || null,
         task_type: resolved_task_type,
         product: 'digital_resume',
-        model: azureResponse.model || process.env.AZURE_OPENAI_MODEL || deployment,
-        deployment_name: deployment,
-        azure_request_id: azureResponse.id || null,
-        usage: azureResponse.usage,
+        model: anthropicResponse.model || anthropicConfig.model,
+        deployment_name: null,
+        azure_request_id: anthropicResponse.requestId || null,
+        usage: anthropicResponse.usage,
         response_time_ms: responseTimeMs,
         is_success: true
       });
@@ -167,23 +139,22 @@ export default async function handler(req, res) {
       console.error("Introduction usage logging error:", loggingError);
     }
 
-    if (azureResponse.choices && azureResponse.choices[0]) {
+    if (anthropicResponse.text) {
       return res.status(200).json({
         success: true,
-        introduction: azureResponse.choices[0].message.content,
+        introduction: anthropicResponse.text,
       });
     } else {
       return res.status(500).json({ 
         status: 500,
         code: "invalid_response",
-        message: "No choices returned from Azure OpenAI",
-        data: azureResponse 
+        message: "No content returned from Anthropic",
       });
     }
 
   } catch (apiError) {
     const responseTimeMs = Date.now() - startTime;
-    console.error("Azure OpenAI API Error in generate-introduction:", apiError);
+    console.error("Anthropic API Error in generate-introduction:", apiError.message);
     
     // Await log failure
     try {
@@ -193,8 +164,8 @@ export default async function handler(req, res) {
         email: email || null,
         task_type: resolved_task_type,
         product: 'digital_resume',
-        model: process.env.AZURE_OPENAI_MODEL || deployment,
-        deployment_name: deployment,
+        model: anthropicConfig.model,
+        deployment_name: null,
         azure_request_id: null,
         usage: null,
         response_time_ms: responseTimeMs,

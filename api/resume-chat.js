@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import { AzureOpenAI } from "openai";
 import { logAzureUsage } from "./utils/tokenLogger.js";
+import { createAnthropicMessage, getAnthropicConfig } from "./utils/anthropic.js";
 
 export default async function handler(req, res) {
   // --- CORS headers ---
@@ -20,37 +20,15 @@ export default async function handler(req, res) {
   }
 
   try {
-    const azureOpenAiApiKey = process.env.AZURE_OPENAI_API_KEY;
-    const azureOpenAiEndpoint = process.env.AZURE_OPENAI_ENDPOINT;
-    const azureOpenAiApiVersion = process.env.AZURE_OPENAI_API_VERSION;
-    const azureOpenAiDeployment = process.env.AZURE_OPENAI_DEPLOYMENT;
-    const azureMaxTokens = process.env.AZURE_MAX_TOKENS ? parseInt(process.env.AZURE_MAX_TOKENS, 10) : 800;
+    const anthropicConfig = getAnthropicConfig();
+    const maxTokens = process.env.AZURE_MAX_TOKENS ? parseInt(process.env.AZURE_MAX_TOKENS, 10) : 800;
 
-    if (!azureOpenAiApiKey) {
-      console.warn("Missing AZURE_OPENAI_API_KEY. Returning mock response.");
-      return res.status(200).json({ answer: "This is a mock response. Please set AZURE_OPENAI_API_KEY in your environment to enable AI chat." });
-    }
-
-    const missingAzureConfig = [
-      !azureOpenAiEndpoint && "AZURE_OPENAI_ENDPOINT",
-      !azureOpenAiApiVersion && "AZURE_OPENAI_API_VERSION",
-      !azureOpenAiDeployment && "AZURE_OPENAI_DEPLOYMENT",
-    ].filter(Boolean);
-
-    if (missingAzureConfig.length > 0) {
-      console.error("Missing Azure OpenAI configuration:", missingAzureConfig);
+    if (!anthropicConfig) {
+      console.error("Missing Anthropic configuration.");
       return res.status(500).json({
-        error: "Azure OpenAI is not configured on the server.",
-        missing: missingAzureConfig,
+        error: "Anthropic is not configured on the server.",
       });
     }
-
-    const openai = new AzureOpenAI({
-      endpoint: azureOpenAiEndpoint,
-      apiKey: azureOpenAiApiKey,
-      apiVersion: azureOpenAiApiVersion,
-      deployment: azureOpenAiDeployment,
-    });
 
     // --- Parse JSON body ---
     let body;
@@ -211,22 +189,23 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
       content: question
     });
 
-    console.log("--- AZURE OPENAI REQUEST ---");
-    const requestBody = {
-      messages: conversationMessages,
-      max_completion_tokens: azureMaxTokens,
-    };
-    console.log("Request Body:", JSON.stringify(requestBody, null, 2));
+    const systemMessage = conversationMessages.find((message) => message.role === "system")?.content || "";
+    const messagesForAnthropic = conversationMessages
+      .filter((message) => message.role !== "system")
+      .map((message) => ({ role: message.role, content: message.content }));
 
     const startTime = Date.now();
     let completionResponse;
 
     try {
-      completionResponse = await openai.chat.completions.create(requestBody);
+      completionResponse = await createAnthropicMessage({
+        system: systemMessage,
+        messages: messagesForAnthropic,
+        maxTokens,
+      });
       const responseTimeMs = Date.now() - startTime;
 
-      console.log("Azure Response Body:", JSON.stringify(completionResponse, null, 2));
-      console.log("AZURE USAGE:", completionResponse.usage);
+      console.log("ANTHROPIC USAGE:", completionResponse.usage);
 
       // --- Log token usage to azure_token_usage (awaiting) ---
       try {
@@ -236,9 +215,9 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
           email: email || null,
           task_type: 'resume_chat',
           product: 'digital_resume',
-          model: completionResponse.model || process.env.AZURE_OPENAI_MODEL || azureOpenAiDeployment,
-          deployment_name: azureOpenAiDeployment,
-          azure_request_id: completionResponse.id || null,
+          model: completionResponse.model || anthropicConfig.model,
+          deployment_name: null,
+          azure_request_id: completionResponse.requestId || null,
           usage: completionResponse.usage,
           response_time_ms: responseTimeMs,
           is_success: true,
@@ -247,12 +226,12 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
         console.error("Resume chat usage logging failed; returning the AI response:", loggingError);
       }
 
-      const aiResponse = completionResponse.choices[0].message.content;
+      const aiResponse = completionResponse.text;
       return res.status(200).json({ answer: aiResponse });
 
     } catch (apiError) {
       const responseTimeMs = Date.now() - startTime;
-      console.error("Azure OpenAI API Error:", apiError);
+      console.error("Anthropic API Error:", apiError.message);
 
       // --- Log failure to azure_token_usage (awaiting) ---
       try {
@@ -262,8 +241,8 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
           email: email || null,
           task_type: 'resume_chat',
           product: 'digital_resume',
-          model: process.env.AZURE_OPENAI_MODEL || azureOpenAiDeployment,
-          deployment_name: azureOpenAiDeployment,
+          model: anthropicConfig.model,
+          deployment_name: null,
           azure_request_id: null,
           usage: null,
           response_time_ms: responseTimeMs,
