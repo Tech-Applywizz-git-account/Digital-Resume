@@ -4,14 +4,14 @@ import { createClient } from "@supabase/supabase-js";
  * Logs a single Claude API call to `public.claude_token_usage`.
  *
  * User resolution strategy:
- *   1. Receive `user_id` — the authenticated Supabase user or portfolio owner ID.
+ *   1. Receive `user_id` — the authenticated Supabase user or portfolio owner ID when available.
  *   2. Use explicit `email` if provided; otherwise query `public.digital_resume_by_crm` by `user_id`.
  *   3. If CRM lookup is missing, fall back to `profiles` table.
  *   4. If email is still unresolved, log warning and abort (since `email` column is NOT NULL).
  *   5. Directly aggregate into `public.claude_token_usage` for (user_id, product='digital_resume', task_type, task_date).
  *
  * @param {Object}       options
- * @param {string}       options.user_id           - Supabase Auth UUID (required)
+ * @param {string|null}  options.user_id           - Supabase Auth UUID when available
  * @param {string}       options.task_type         - 'generate_introduction' | 'resume_chat' | 'rerecording'
  * @param {string}       options.model             - Model identifier from Claude response
  * @param {string|null}  [options.deployment_name] - Optional Claude deployment name
@@ -53,11 +53,6 @@ export async function logClaudeUsage(options) {
   console.log("Claude Request ID:", azure_request_id);
   console.log("==============================================");
 
-  if (!user_id) {
-    console.error("❌ logClaudeUsage: `user_id` is required.", { task_type });
-    return;
-  }
-
   const supabaseUrl        = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -72,7 +67,7 @@ export async function logClaudeUsage(options) {
     // ── 2. Resolve email (required because email column is NOT NULL) ──────────
     let email = rawEmail ? rawEmail.trim().toLowerCase() : null;
 
-    if (!email) {
+    if (!email && user_id) {
       try {
         const { data: crmRecord, error: crmErr } = await supabaseAdmin
           .from('digital_resume_by_crm')
@@ -105,7 +100,7 @@ export async function logClaudeUsage(options) {
 
     if (!email) {
       console.error(
-        `❌ logClaudeUsage: Unable to resolve email for user_id="${user_id}". ` +
+        `❌ logClaudeUsage: Unable to resolve email for user_id="${user_id || 'unknown'}". ` +
         `Token usage for task_type="${task_type}" cannot be saved.`
       );
       return;
@@ -165,14 +160,18 @@ export async function logClaudeUsage(options) {
 
     // ── 4. Save directly into public.claude_token_usage ───────────────────────
     // Find existing daily aggregation row for (user_id, product, task_type, task_date)
-    const { data: existingRow, error: findErr } = await supabaseAdmin
+    let existingRowQuery = supabaseAdmin
       .from('claude_token_usage')
       .select('*')
-      .eq('user_id', user_id)
       .eq('product', product)
       .eq('task_type', task_type)
-      .eq('task_date', task_date)
-      .maybeSingle();
+      .eq('task_date', task_date);
+
+    existingRowQuery = user_id
+      ? existingRowQuery.eq('user_id', user_id)
+      : existingRowQuery.eq('email', email);
+
+    const { data: existingRow, error: findErr } = await existingRowQuery.maybeSingle();
 
     if (findErr) {
       console.warn("⚠️ Query existing claude_token_usage note:", findErr.message);
@@ -207,14 +206,18 @@ export async function logClaudeUsage(options) {
       if (insertErr) {
         if (insertErr.code === '23505') {
           // Concurrent insert race condition: fetch again and update
-          const { data: retryRow } = await supabaseAdmin
+          let retryRowQuery = supabaseAdmin
             .from('claude_token_usage')
             .select('*')
-            .eq('user_id', user_id)
             .eq('product', product)
             .eq('task_type', task_type)
-            .eq('task_date', task_date)
-            .maybeSingle();
+            .eq('task_date', task_date);
+
+          retryRowQuery = user_id
+            ? retryRowQuery.eq('user_id', user_id)
+            : retryRowQuery.eq('email', email);
+
+          const { data: retryRow } = await retryRowQuery.maybeSingle();
 
           if (retryRow) {
             await updateExistingRow(supabaseAdmin, retryRow, {
