@@ -21,7 +21,7 @@ export default async function handler(req, res) {
 
   try {
     const anthropicConfig = getAnthropicConfig();
-    const maxTokens = process.env.AZURE_MAX_TOKENS ? parseInt(process.env.AZURE_MAX_TOKENS, 10) : 800;
+    const maxTokens = process.env.ANTHROPIC_MAX_TOKENS ? parseInt(process.env.ANTHROPIC_MAX_TOKENS, 10) : 800;
 
     if (!anthropicConfig) {
       console.error("Missing Anthropic configuration.");
@@ -231,7 +231,11 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
 
     } catch (apiError) {
       const responseTimeMs = Date.now() - startTime;
-      console.error("Anthropic API Error:", apiError.message);
+      console.error("Anthropic API Error:", {
+        status: apiError.status || 502,
+        code: apiError.code || "unknown_code",
+        message: apiError.message,
+      });
 
       // --- Log failure to azure_token_usage (awaiting) ---
       try {
@@ -253,12 +257,11 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
         console.error("Resume chat failure logging failed:", loggingError);
       }
 
-      return res.status(502).json({
-        status: apiError.status || 502,
+      const responseStatus = apiError.status >= 400 && apiError.status < 600 ? apiError.status : 502;
+      return res.status(responseStatus).json({
+        status: responseStatus,
         code: apiError.code || "unknown_code",
-        message: apiError.message,
-        details: apiError.error || null,
-        stackTrace: apiError.stack || null
+        error: apiError.publicMessage || "The AI service request failed. Please try again shortly.",
       });
     }
 

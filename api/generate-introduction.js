@@ -114,7 +114,7 @@ export default async function handler(req, res) {
     anthropicResponse = await createAnthropicMessage({
       system: "You are a professional career coach.",
       messages: [{ role: "user", content: prompt }],
-      maxTokens: process.env.AZURE_MAX_TOKENS ? parseInt(process.env.AZURE_MAX_TOKENS, 10) : 800,
+      maxTokens: process.env.ANTHROPIC_MAX_TOKENS ? parseInt(process.env.ANTHROPIC_MAX_TOKENS, 10) : 800,
     });
     const responseTimeMs = Date.now() - startTime;
 
