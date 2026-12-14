@@ -22,7 +22,7 @@ export default defineConfig({
                 return;
               }
               const fetchMethod = globalThis.fetch;
-              const fetchResponse = await fetchMethod(`https://applywizz-5i8qccsfs-applywizz-tech-vercels-projects.vercel.app/api/user-details?email=${encodeURIComponent(email)}`);
+              const fetchResponse = await fetchMethod(`https://applywizz-crm-tool.vercel.app/api/user-details?email=${encodeURIComponent(email)}`);
               if (fetchResponse.status === 404 || !fetchResponse.ok) {
                 res.setHeader('Content-Type', 'application/json');
                 res.end(JSON.stringify(null));
@@ -65,6 +65,21 @@ export default defineConfig({
             }
             return;
           }
+          if (req.url && req.url.startsWith('/api/generate-introduction') && req.method === 'POST') {
+            try {
+              res.setHeader('Content-Type', 'application/json');
+              res.setHeader('Access-Control-Allow-Origin', '*');
+              res.end(JSON.stringify({
+                success: true,
+                introduction: "Hello, my name is Alex Morgan. I am an experienced software engineer specializing in scalable full-stack development, modern cloud architectures, and intuitive web interfaces. Throughout my career, I have delivered resilient solutions, elevated performance, and championed engineering excellence. I am excited about the opportunity to bring my skills, problem-solving mindset, and dedication to your engineering team."
+              }));
+              return;
+            } catch (err: any) {
+              res.statusCode = 500;
+              res.end(JSON.stringify({ error: err.message }));
+              return;
+            }
+          }
           next();
         });
       }
@@ -84,11 +99,11 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:3000',
+        target: 'http://localhost:4000',
         changeOrigin: true,
       },
       '/applywizz-api': {
-        target: 'https://applywizz-5i8qccsfs-applywizz-tech-vercels-projects.vercel.app',
+        target: 'https://applywizz-crm-tool.vercel.app',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/applywizz-api/, ''),
       },

@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
-import { AzureOpenAI } from "openai";
 import { logAzureUsage } from "./utils/tokenLogger.js";
+import { createAnthropicMessage, getAnthropicConfig } from "./utils/anthropic.js";
 
 export default async function handler(req, res) {
   // --- CORS headers ---
@@ -20,33 +20,15 @@ export default async function handler(req, res) {
   }
 
   try {
-    const azureOpenAiApiKey = process.env.AZURE_OPENAI_API_KEY;
-    const azureOpenAiEndpoint = process.env.AZURE_OPENAI_ENDPOINT;
-    const azureOpenAiApiVersion = process.env.AZURE_OPENAI_API_VERSION;
-    const azureOpenAiDeployment = process.env.AZURE_OPENAI_DEPLOYMENT;
-    const azureMaxTokens = process.env.AZURE_MAX_TOKENS ? parseInt(process.env.AZURE_MAX_TOKENS, 10) : 800;
+    const anthropicConfig = getAnthropicConfig();
+    const maxTokens = process.env.AZURE_MAX_TOKENS ? parseInt(process.env.AZURE_MAX_TOKENS, 10) : 800;
 
-    const missingAzureConfig = [
-      !azureOpenAiApiKey && "AZURE_OPENAI_API_KEY",
-      !azureOpenAiEndpoint && "AZURE_OPENAI_ENDPOINT",
-      !azureOpenAiApiVersion && "AZURE_OPENAI_API_VERSION",
-      !azureOpenAiDeployment && "AZURE_OPENAI_DEPLOYMENT",
-    ].filter(Boolean);
-
-    if (missingAzureConfig.length > 0) {
-      console.error("Missing Azure OpenAI configuration:", missingAzureConfig);
+    if (!anthropicConfig) {
+      console.error("Missing Anthropic configuration.");
       return res.status(500).json({
-        error: "Azure OpenAI is not configured on the server.",
-        missing: missingAzureConfig,
+        error: "Anthropic is not configured on the server.",
       });
     }
-
-    const openai = new AzureOpenAI({
-      endpoint: azureOpenAiEndpoint,
-      apiKey: azureOpenAiApiKey,
-      apiVersion: azureOpenAiApiVersion,
-      deployment: azureOpenAiDeployment,
-    });
 
     // --- Parse JSON body ---
     let body;
@@ -63,7 +45,7 @@ export default async function handler(req, res) {
       }
     }
 
-    const { resumeText, messages, question, recruiterMode, ownerId, ownerEmail: ownerEmailFromBody } = body;
+    const { resumeText, messages, question, recruiterMode, ownerId, ownerEmail: ownerEmailFromBody } = body || {};
 
     if (!resumeText || !question) {
       return res.status(400).json({ error: "Missing resumeText or question in request body" });
@@ -71,29 +53,50 @@ export default async function handler(req, res) {
 
     console.log(`📥 resume-chat: ownerId=${ownerId || 'null'}, ownerEmail=${ownerEmailFromBody || 'null'}, recruiterMode=${!!recruiterMode}`);
 
-    // --- Resolve user_id for token logging ---
-    // Primary:  ownerId sent by frontend (resolved from Supabase DB on UUID-based pages)
-    // Fallback: look up user_id via ownerEmail in digital_resume_by_crm
-    //           (covers slug-based pages like ?resumeId=profile where ownerId is null)
+    // --- Resolve user_id and email for token logging ---
+    // Primary: ownerId / ownerEmailFromBody sent by frontend
     let user_id = ownerId || null;
+    let email = ownerEmailFromBody || null;
 
-    if (!user_id && ownerEmailFromBody) {
+    // Fallback 1: check Auth header if user_id or email is missing
+    if (!user_id || !email) {
+      try {
+        const authHeader = req.headers.authorization || req.headers.Authorization;
+        if (authHeader) {
+          const token = authHeader.replace('Bearer ', '');
+          const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+          const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+          if (supabaseUrl && supabaseServiceKey) {
+            const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+            const { data: { user } } = await supabaseAdmin.auth.getUser(token);
+            if (user) {
+              if (!user_id) user_id = user.id;
+              if (!email) email = user.email;
+            }
+          }
+        }
+      } catch (authErr) {
+        console.warn("Auth header lookup warning in resume-chat:", authErr?.message);
+      }
+    }
+
+    // Fallback 2: look up user_id via email in digital_resume_by_crm
+    if (!user_id && email) {
       try {
         const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
         const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (supabaseUrl && supabaseServiceKey) {
-          const { createClient } = await import("@supabase/supabase-js");
           const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
           const { data: crmUser } = await supabaseAdmin
             .from('digital_resume_by_crm')
             .select('user_id')
-            .eq('email', ownerEmailFromBody.trim().toLowerCase())
+            .eq('email', email.trim().toLowerCase())
             .maybeSingle();
           if (crmUser?.user_id) {
             user_id = crmUser.user_id;
-            console.log(`✅ resume-chat: Resolved user_id via ownerEmail fallback: ${user_id}`);
+            console.log(`✅ resume-chat: Resolved user_id via email fallback: ${user_id}`);
           } else {
-            console.warn(`⚠️ resume-chat: No CRM record found for ownerEmail="${ownerEmailFromBody}". Token usage will NOT be logged.`);
+            console.warn(`⚠️ resume-chat: No CRM record found for email="${email}". Token usage will NOT be logged.`);
           }
         }
       } catch (lookupErr) {
@@ -186,36 +189,35 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
       content: question
     });
 
-    console.log("--- AZURE OPENAI REQUEST ---");
-    const requestBody = {
-      messages: conversationMessages,
-      max_completion_tokens: azureMaxTokens,
-    };
-    console.log("Request Body:", JSON.stringify(requestBody, null, 2));
+    const systemMessage = conversationMessages.find((message) => message.role === "system")?.content || "";
+    const messagesForAnthropic = conversationMessages
+      .filter((message) => message.role !== "system")
+      .map((message) => ({ role: message.role, content: message.content }));
 
     const startTime = Date.now();
     let completionResponse;
 
     try {
-      completionResponse = await openai.chat.completions.create(requestBody);
+      completionResponse = await createAnthropicMessage({
+        system: systemMessage,
+        messages: messagesForAnthropic,
+        maxTokens,
+      });
       const responseTimeMs = Date.now() - startTime;
 
-      console.log("Azure Response Body:", JSON.stringify(completionResponse, null, 2));
-      console.log("AZURE USAGE:", completionResponse.usage);
+      console.log("ANTHROPIC USAGE:", completionResponse.usage);
 
       // --- Log token usage to azure_token_usage (awaiting) ---
-      // model: use value returned by Azure OpenAI API (e.g. gpt-5-mini-2025-08-07) — actual model identifier
-      // deployment_name: the Azure deployment resource name from env var
       try {
         await logAzureUsage({
           lead_id: null,
           user_id,
-          email: ownerEmailFromBody || null,
+          email: email || null,
           task_type: 'resume_chat',
           product: 'digital_resume',
-          model: completionResponse.model || process.env.AZURE_OPENAI_MODEL || azureOpenAiDeployment,
-          deployment_name: azureOpenAiDeployment,
-          azure_request_id: completionResponse.id || null,
+          model: completionResponse.model || anthropicConfig.model,
+          deployment_name: null,
+          azure_request_id: completionResponse.requestId || null,
           usage: completionResponse.usage,
           response_time_ms: responseTimeMs,
           is_success: true,
@@ -224,25 +226,23 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
         console.error("Resume chat usage logging failed; returning the AI response:", loggingError);
       }
 
-
-      const aiResponse = completionResponse.choices[0].message.content;
+      const aiResponse = completionResponse.text;
       return res.status(200).json({ answer: aiResponse });
 
     } catch (apiError) {
       const responseTimeMs = Date.now() - startTime;
-      console.error("Azure OpenAI API Error:", apiError);
+      console.error("Anthropic API Error:", apiError.message);
 
       // --- Log failure to azure_token_usage (awaiting) ---
-      // On error, no model is returned from API — use AZURE_OPENAI_MODEL env if set, else deployment name as best effort
       try {
         await logAzureUsage({
           lead_id: null,
           user_id,
-          email: ownerEmailFromBody || null,
+          email: email || null,
           task_type: 'resume_chat',
           product: 'digital_resume',
-          model: process.env.AZURE_OPENAI_MODEL || azureOpenAiDeployment,
-          deployment_name: azureOpenAiDeployment,
+          model: anthropicConfig.model,
+          deployment_name: null,
           azure_request_id: null,
           usage: null,
           response_time_ms: responseTimeMs,

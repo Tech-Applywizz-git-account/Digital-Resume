@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams, useLocation } from "react-router-dom";
 import { Button } from "../components/ui/button";
-import { Download, Play, ArrowLeft, LogOut, MessageSquare, Link, Copy, CheckCircle, Loader2, X, AlertCircle, Link2, Pencil } from "lucide-react";
+import { Download, Play, ArrowLeft, LogOut, MessageSquare, Link, Copy, CheckCircle, Loader2, X, AlertCircle, Link2, Pencil, Sparkles } from "lucide-react";
 import { useAuthContext } from "../contexts/AuthContext";
 import { PDFDocument, PDFName, PDFNumber, PDFArray, PDFString, rgb } from "pdf-lib";
 import { supabase } from "../integrations/supabase/client";
@@ -10,7 +10,9 @@ import ResumeChatPanel from "../components/ResumeChatPanel";
 import type { ResumeChatPanelProps } from "../components/ResumeChatPanel";
 import { trackEvent, trackSessionEnd } from "../utils/tracking";
 import { extractTextFromBuffer } from "../utils/textExtraction";
+import { useSubscriptionTier } from "../features/subscription/hooks/useSubscriptionTier";
 import { isSafeUUID } from "../utils/uuidHelpers";
+import { resolveRecordingUrl } from "../utils/recordingHelpers";
 
 // --- Play Intro Button Canvas Generator ---
 // Layout: inline-flex, h=28px, padding: 6px 8px 5px 8px, align-items: flex-start, gap: 6px
@@ -142,13 +144,22 @@ const FinalResult: React.FC = () => {
   const urlFromQuery = searchParams.get('resumeUrl');
   const emailParam = searchParams.get('email');
 
+  // Resolves the tier for THIS resume (not the dashboard the visitor came
+  // from — tier is a property of the resume/profile). Defaults to
+  // "digital_resume" while loading and on any error, so Tier 1 behavior
+  // below is guaranteed unchanged for every resume until a resume is
+  // explicitly assigned "career_identity" tier.
+  const { tier } = useSubscriptionTier(castId || idFromQuery);
+
   const [resumeUrl, setResumeUrl] = useState<string | null>(
     urlFromQuery ? decodeURIComponent(urlFromQuery) : null
   );
   const [resumeFileName, setResumeFileName] = useState<string>(
     urlFromQuery ? (decodeURIComponent(urlFromQuery).split('/').pop()?.split('?')[0] || "Resume.pdf") : "Resume.pdf"
   );
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const videoTarget = JSON.stringify([castId || idFromQuery, emailParam]);
+  const [resolvedVideo, setResolvedVideo] = useState<{ target: string; url: string | null } | null>(null);
+  const videoUrl = resolvedVideo?.target === videoTarget ? resolvedVideo.url : null;
   const [jobTitle, setJobTitle] = useState<string>("");
   const [loading, setLoading] = useState(!urlFromQuery && !!(castId || idFromQuery));
   const nameParamFromUrl = searchParams.get('candidateName') || searchParams.get('name');
@@ -235,6 +246,12 @@ const FinalResult: React.FC = () => {
 
   // ✅ Load data from localStorage or Supabase
   useEffect(() => {
+    let cancelled = false;
+    const setVideoUrl = (url: string | null) => {
+      if (!cancelled) setResolvedVideo({ target: videoTarget, url });
+    };
+
+    setVideoUrl(null);
     const loadData = async () => {
       // Only show top-level loader if we don't have enough initial data
       if (!resumeUrl) {
@@ -275,16 +292,32 @@ const FinalResult: React.FC = () => {
                 }
               });
             setJobTitle('Resume');
+            const findCandidateVideo = async (userId?: string | null) =>
+              await resolveRecordingUrl({ isCRM: true, email: decodedEmail, userId }) ||
+              await resolveRecordingUrl({ isCRM: false, email: decodedEmail, userId });
+
+            let video = await findCandidateVideo();
+            if (!video && !cancelled) {
+              const { data: owner } = await supabase
+                .from('digital_resume_by_crm')
+                .select('user_id')
+                .eq('email', decodedEmail)
+                .maybeSingle();
+              if (owner?.user_id && !cancelled) {
+                video = await findCandidateVideo(owner.user_id);
+              }
+            }
+            setVideoUrl(video);
           } else {
             // No email in URL — fall back to localStorage
-            await loadLocalData();
+            await loadLocalData(setVideoUrl);
           }
         } else if (effectiveId) {
           // If we have an ID (from path or query), load that specific record
-          await loadExternalData(effectiveId);
+          await loadExternalData(effectiveId, setVideoUrl);
         } else {
           // Otherwise load from localStorage (fallback for legacy or incomplete flows)
-          await loadLocalData();
+          await loadLocalData(setVideoUrl);
         }
       } catch (error) {
         console.error("Error loading data:", error);
@@ -294,7 +327,8 @@ const FinalResult: React.FC = () => {
     };
 
     loadData();
-  }, [user, castId, location.search]);
+    return () => { cancelled = true; };
+  }, [user, videoTarget]);
 
   // ✅ Auto-Download Logic — Fires when data is ready and name is resolved (or timeout)
   useEffect(() => {
@@ -305,7 +339,7 @@ const FinalResult: React.FC = () => {
       pendingAutoDownload.current = false;
       console.log("📥 Auto-downloading for:", candidateName);
       handleDownloadEnhanced();
-      
+
       const newParams = new URLSearchParams(location.search);
       newParams.delete('autoDownload');
       navigate(`${location.pathname}?${newParams.toString()}`, { replace: true });
@@ -338,12 +372,12 @@ const FinalResult: React.FC = () => {
           const res = await fetch(resumeUrl);
           const buffer = await res.arrayBuffer();
           const text = await extractTextFromBuffer(buffer, resumeFileName);
-          
+
           if (text) {
             // Heuristic for name: first 30 characters often contain the name
             // We split by space and take the first few chunks, filtering out non-alpha characters
             const words = text.split(/\s+/).filter(w => w.length > 1);
-            
+
             // Common resume headers to skip
             const stopWords = ['resume', 'profile', 'summary', 'contact', 'curriculum', 'vitae', 'cv'];
             let startIndex = 0;
@@ -356,12 +390,12 @@ const FinalResult: React.FC = () => {
             const extractedName = nameWords.join(" ").trim();
 
             if (extractedName.length > 3 && extractedName.length < 50) {
-               console.log("✨ Best guess name from resume:", extractedName);
-               // Sanitize name: remove non-alphanumeric (keep spaces)
-               const sanitized = extractedName.replace(/[^a-zA-Z\s]/g, '').trim();
-               if (sanitized.length > 3) {
-                 setCandidateName(sanitized);
-               }
+              console.log("✨ Best guess name from resume:", extractedName);
+              // Sanitize name: remove non-alphanumeric (keep spaces)
+              const sanitized = extractedName.replace(/[^a-zA-Z\s]/g, '').trim();
+              if (sanitized.length > 3) {
+                setCandidateName(sanitized);
+              }
             }
           }
         } catch (err) {
@@ -384,37 +418,38 @@ const FinalResult: React.FC = () => {
 
       setIsSyncingWithVercel(true);
 
-      // ─── STEP 1: Check Supabase portfolio_settings FIRST (source of truth) ───
-      // If the user has ever saved a portfolio URL, it lives here and wins unconditionally.
-      const targetUserId = resumeOwnerUserId || user?.id;
-      const targetEmail = resumeOwnerEmail || (emailsToTry.length > 0 ? emailsToTry[0] : null);
+      const currentJobRequestId = castId || idFromQuery || localStorage.getItem("current_job_request_id");
+
+      // ─── STEP 1: Check Supabase portfolio_settings for THIS SPECIFIC job request ID ───
+      // If a portfolio was saved specifically for this job request, use it.
       let supabasePortfolioUrl: string | null = null;
 
-      if (targetUserId || targetEmail) {
+      if (currentJobRequestId && isSafeUUID(currentJobRequestId)) {
         try {
-          const orFilter = [targetUserId ? `user_id.eq.${targetUserId}` : null, targetEmail ? `email.eq.${targetEmail}` : null]
-            .filter(Boolean).join(',');
           const { data: ps } = await supabase
             .from('portfolio_settings')
             .select('url')
-            .or(orFilter)
+            .eq('request_id', currentJobRequestId)
             .maybeSingle();
 
           if (ps?.url) {
             supabasePortfolioUrl = ps.url;
-            console.log("✅ Supabase portfolio (authoritative):", supabasePortfolioUrl);
+            console.log("✅ Supabase portfolio for request_id (authoritative):", currentJobRequestId, supabasePortfolioUrl);
             setPortfolioUrl(supabasePortfolioUrl || "");
             setTempPortfolioUrl(supabasePortfolioUrl || "");
           }
         } catch (err) {
-          console.error("Error reading portfolio_settings:", err);
+          console.error("Error reading portfolio_settings for request_id:", err);
         }
       }
 
-      // ─── STEP 2: Call the Vercel API for resume URL (and portfolio fallback) ───
+      // ─── STEP 2: Call the CRM/Vercel API ───
+      // Resume is ALWAYS fetched from CRM API (it is the source of truth for resume PDFs).
+      // Portfolio from CRM is only applied if Supabase had nothing for this job request.
       let foundPortfolio = !!supabasePortfolioUrl; // already satisfied if Supabase had a value
+      let foundResume = !!resumeUrl; // skip CRM resume if we already have one from Supabase
       for (const email of emailsToTry) {
-        if (foundPortfolio) break; // skip API portfolio if Supabase already provided one
+        if (foundPortfolio && foundResume) break; // nothing left to fetch
         const normalizedEmail = email.trim().toLowerCase();
         try {
           const response = await fetch(
@@ -433,14 +468,15 @@ const FinalResult: React.FC = () => {
               setCandidateName(vName);
             }
 
-            // Sync resume URL (Vercel is source for resume)
-            if (vResumeUrl && typeof vResumeUrl === "string") {
+            // Resume: CRM API is the source of truth — set if not already loaded from Supabase
+            if (!foundResume && vResumeUrl && typeof vResumeUrl === "string") {
               setResumeUrl(current => {
                 if (current) return current;
                 const fileNameFromUrl = vResumeUrl.split('?')[0].split('/').pop();
                 setResumeFileName(fileNameFromUrl || "Resume.pdf");
                 return vResumeUrl;
               });
+              foundResume = true;
 
               const currentId = castId || idFromQuery;
               if (user && currentId && isSafeUUID(currentId)) {
@@ -452,24 +488,47 @@ const FinalResult: React.FC = () => {
               }
             }
 
-            // Portfolio: only use Vercel value if Supabase had nothing
+            // Portfolio: only use CRM value if Supabase had nothing specifically for this job request
             const isValidVercelUrl =
               typeof vPortfolioUrl === "string" &&
               (vPortfolioUrl.startsWith("http") || vPortfolioUrl.includes("localhost"));
 
             if (isValidVercelUrl && !supabasePortfolioUrl) {
-              console.log("📡 No Supabase portfolio — using Vercel API value:", vPortfolioUrl);
+              console.log("📡 No Supabase portfolio for request_id — using CRM API value:", vPortfolioUrl);
               setPortfolioUrl(vPortfolioUrl);
               setTempPortfolioUrl(vPortfolioUrl);
               foundPortfolio = true;
 
-              // Seed this value into Supabase so future loads are consistent
-              if (user && targetUserId && vPortfolioUrl) {
-                Promise.resolve(
-                  supabase.from('portfolio_settings')
-                    .upsert({ url: vPortfolioUrl, user_id: targetUserId }, { onConflict: 'user_id', ignoreDuplicates: true })
-                ).then(() => console.log("✅ Seeded Vercel portfolio into Supabase"))
-                  .catch((err: unknown) => console.error("❌ Seed failed:", err));
+              // Seed this value into Supabase specifically for this job request ID
+              if (currentJobRequestId && isSafeUUID(currentJobRequestId)) {
+                (async () => {
+                  try {
+                    const targetUserId = resumeOwnerUserId || user?.id || null;
+                    const { data: existingSeed } = await supabase
+                      .from('portfolio_settings')
+                      .select('request_id')
+                      .eq('request_id', currentJobRequestId)
+                      .maybeSingle();
+
+                    if (existingSeed) {
+                      await supabase
+                        .from('portfolio_settings')
+                        .update({ url: vPortfolioUrl })
+                        .eq('request_id', currentJobRequestId);
+                      console.log("✅ Updated seeded portfolio in Supabase for request_id:", currentJobRequestId);
+                    } else {
+                      await supabase.from('portfolio_settings').insert({
+                        request_id: currentJobRequestId,
+                        url: vPortfolioUrl,
+                        user_id: targetUserId,
+                        email: email,
+                      });
+                      console.log("✅ Seeded CRM portfolio into Supabase for request_id:", currentJobRequestId);
+                    }
+                  } catch (seedErr) {
+                    console.error("❌ Portfolio seed failed:", seedErr);
+                  }
+                })();
               }
             }
           }
@@ -486,9 +545,9 @@ const FinalResult: React.FC = () => {
     };
 
     fetchVercelDetails();
-  }, [resumeOwnerEmail, resumeOwnerAppEmail, user, resumeOwnerUserId]);
+  }, [resumeOwnerEmail, resumeOwnerAppEmail, user, resumeOwnerUserId, castId, idFromQuery]);
 
-  const loadLocalData = async () => {
+  const loadLocalData = async (setVideoUrl: (url: string | null) => void) => {
     // First try to get data from localStorage
     const uploadedResumeUrl = localStorage.getItem("uploadedResumeUrl");
     const fileName = localStorage.getItem("resumeFileName");
@@ -537,23 +596,13 @@ const FinalResult: React.FC = () => {
                 });
             }
 
-            // Get latest video URL from crm_recordings
-            const { data: recordings } = await supabase
-              .from('crm_recordings')
-              .select('video_url')
-              .eq('job_request_id', currentJobRequestId)
-              .order('created_at', { ascending: false })
-              .limit(1);
-
-            let finalVideoUrl = null;
-            if (recordings && recordings.length > 0 && recordings[0].video_url) {
-              const path = recordings[0].video_url;
-              finalVideoUrl = path.startsWith('http')
-                ? path
-                : supabase.storage.from('CRM_users_recordings').getPublicUrl(path).data.publicUrl;
-            } else {
-              finalVideoUrl = recordedVideoUrl || null;
-            }
+            let finalVideoUrl = await resolveRecordingUrl({
+              isCRM: true,
+              jobRequestId: currentJobRequestId,
+              email: data.email,
+              userId: data.user_id,
+            });
+            if (!finalVideoUrl) finalVideoUrl = recordedVideoUrl || null;
 
             setVideoUrl(finalVideoUrl);
 
@@ -601,23 +650,13 @@ const FinalResult: React.FC = () => {
               finalResumeUrl.split('/').pop() || "Resume.pdf" :
               "Resume.pdf"));
 
-            // Get latest video URL from recordings
-            const { data: recs } = await supabase
-              .from('recordings')
-              .select('storage_path')
-              .eq('job_request_id', currentJobRequestId)
-              .order('created_at', { ascending: false })
-              .limit(1);
-
-            let finalVideoUrl = null;
-            if (recs && recs.length > 0 && recs[0].storage_path) {
-              const path = recs[0].storage_path;
-              finalVideoUrl = path.startsWith('http')
-                ? path
-                : supabase.storage.from('recordings').getPublicUrl(path).data.publicUrl;
-            } else {
-              finalVideoUrl = recordedVideoUrl || null;
-            }
+            let finalVideoUrl = await resolveRecordingUrl({
+              isCRM: false,
+              jobRequestId: currentJobRequestId,
+              email: candidateEmail,
+              userId: data.user_id,
+            });
+            if (!finalVideoUrl) finalVideoUrl = recordedVideoUrl || null;
 
             setVideoUrl(finalVideoUrl);
 
@@ -666,7 +705,7 @@ const FinalResult: React.FC = () => {
     if (jobTitleValue) setJobTitle(jobTitleValue);
   };
 
-  const loadExternalData = async (id: string) => {
+  const loadExternalData = async (id: string, setVideoUrl: (url: string | null) => void) => {
     try {
       console.log("🚀 loadExternalData fetching with ID:", id);
 
@@ -740,10 +779,10 @@ const FinalResult: React.FC = () => {
           
           let resolvedEmail = ownerEmail;
 
-          // Parallel fetch for profile, portfolio settings, AND crm email
+          // Parallel fetch for profile, portfolio settings (specifically for this job request), AND crm email
           const [profileRes, portfolioRes, crmRes] = await Promise.all([
             supabase.from('profiles').select('first_name, full_name, email').eq('id', data.user_id).maybeSingle(),
-            supabase.from('portfolio_settings').select('url').eq('user_id', data.user_id).maybeSingle(),
+            supabase.from('portfolio_settings').select('url').eq('request_id', id).maybeSingle(),
             supabase.from('digital_resume_by_crm').select('email').eq('user_id', data.user_id).maybeSingle()
           ]);
 
@@ -757,51 +796,33 @@ const FinalResult: React.FC = () => {
 
           if (profileRes.data) setCandidateName(profileRes.data.full_name || profileRes.data.first_name || "Candidate");
 
-          if (portfolioRes.data?.url) {
-            console.log("📍 Found portfolio override in Supabase:", portfolioRes.data.url);
-            setPortfolioUrl(portfolioRes.data.url);
-            setTempPortfolioUrl(portfolioRes.data.url);
+          const directPortfolio = portfolioRes.data?.url || (data as any)?.vercel_portfolio_url;
+          if (directPortfolio) {
+            console.log("📍 Found portfolio override in Supabase for request_id:", directPortfolio);
+            setPortfolioUrl(directPortfolio);
+            setTempPortfolioUrl(directPortfolio);
           }
-        } else if (ownerEmail) {
-          // Fallback: If no user_id but we have email, try to find a profile by email
-          const { data: profile } = await supabase.from('profiles').select('first_name, full_name').eq('email', ownerEmail).maybeSingle();
-          if (profile) setCandidateName(profile.full_name || profile.first_name || "Candidate");
-        }
-
-        // --- Fetch Video URL (Checking both tables for robustness) ---
-        let finalVideoUrl = null;
-
-        // 1. Try CRM recordings
-        const { data: crmVideo } = await supabase
-          .from('crm_recordings')
-          .select('video_url')
-          .eq('job_request_id', id)
-          .order('created_at', { ascending: false })
-          .limit(1);
-
-        if (crmVideo && crmVideo.length > 0 && crmVideo[0].video_url) {
-          const path = crmVideo[0].video_url;
-          finalVideoUrl = path.startsWith('http')
-            ? path
-            : supabase.storage.from('CRM_users_recordings').getPublicUrl(path).data.publicUrl;
-          console.log("🎞️ Found CRM video:", finalVideoUrl);
         } else {
-          // 2. Try Regular recordings
-          const { data: regVideo } = await supabase
-            .from('recordings')
-            .select('storage_path')
-            .eq('job_request_id', id)
-            .order('created_at', { ascending: false })
-            .limit(1);
-
-          if (regVideo && regVideo.length > 0 && regVideo[0].storage_path) {
-            const path = regVideo[0].storage_path;
-            finalVideoUrl = path.startsWith('http')
-              ? path
-              : supabase.storage.from('recordings').getPublicUrl(path).data.publicUrl;
-            console.log("🎞️ Found Regular video:", finalVideoUrl);
+          // If no user_id, check portfolio specifically for this job request id
+          const { data: portfolioRes } = await supabase.from('portfolio_settings').select('url').eq('request_id', id).maybeSingle();
+          const directPortfolio = portfolioRes?.url || (data as any)?.vercel_portfolio_url;
+          if (directPortfolio) {
+            setPortfolioUrl(directPortfolio);
+            setTempPortfolioUrl(directPortfolio);
+          }
+          if (ownerEmail) {
+            const { data: profile } = await supabase.from('profiles').select('first_name, full_name').eq('email', ownerEmail).maybeSingle();
+            if (profile) setCandidateName(profile.full_name || profile.first_name || "Candidate");
           }
         }
+
+        const finalVideoUrl = await resolveRecordingUrl({
+          isCRM: !!crmResult.data,
+          jobRequestId: id,
+        }) || await resolveRecordingUrl({
+          isCRM: !crmResult.data,
+          jobRequestId: id,
+        });
 
         setVideoUrl(finalVideoUrl);
       } else {
@@ -822,15 +843,15 @@ const FinalResult: React.FC = () => {
     }
 
     try {
-      const currentJobRequestId = castId || localStorage.getItem("current_job_request_id");
+      const currentJobRequestId = castId || idFromQuery || localStorage.getItem("current_job_request_id");
 
-      if (!currentJobRequestId) {
-        console.error("❌ Save Aborted: currentJobRequestId is missing.");
+      if (!currentJobRequestId || !isSafeUUID(currentJobRequestId)) {
+        console.error("❌ Save Aborted: valid currentJobRequestId (UUID) is missing.", currentJobRequestId);
         showToast("Invalid request ID. Please refresh and try again.", "error");
         return;
       }
 
-      console.log("🛠️ Saving portfolio. State:", { resumeOwnerEmail, resumeOwnerUserId, currentUser: user?.id, currentJobRequestId });
+      console.log("🛠️ Saving portfolio strictly for job request ID:", currentJobRequestId);
 
       let targetUserId = null;
 
@@ -844,74 +865,93 @@ const FinalResult: React.FC = () => {
 
         if (crmMapping?.user_id) {
           targetUserId = crmMapping.user_id;
-          console.log("📍 Mapped via email to CRM user_id:", targetUserId);
         }
       }
 
       // 2. Fallback to the loaded resume's owner ID
       if (!targetUserId) {
         targetUserId = resumeOwnerUserId;
-        if (targetUserId) console.log("📍 Using loaded resumeOwnerUserId:", targetUserId);
       }
 
       // 3. Fallback to current authenticated user
       if (!targetUserId && user?.id) {
         targetUserId = user.id;
-        console.log("📍 Using current authenticated user.id:", targetUserId);
       }
 
-      if (!targetUserId) {
-        console.error("❌ Save Aborted: targetUserId is missing.");
-        showToast("Invalid user session or resume owner not found", "error");
-        return;
-      }
+      // ✅ Save portfolio specifically for this job request (request_id)
+      console.log("🔄 Saving portfolio to Supabase for request_id:", currentJobRequestId);
 
       // ✅ Upsert portfolio to Supabase (Source of Truth includes manual overrides)
       if (targetUserId || resumeOwnerEmail) {
-  console.log("🔄 Saving portfolio to Supabase");
+        console.log("🔄 Saving portfolio to Supabase");
 
-  // 1️⃣ Check existing record (user_id OR email)
-  const { data: existing } = await supabase
-    .from('portfolio_settings')
-    .select('id')
-    .or(`user_id.eq.${targetUserId},email.eq.${resumeOwnerEmail}`)
-    .maybeSingle();
+        // 1️⃣ Check existing record (user_id OR email)
+        const { data: existing } = await supabase
+          .from('portfolio_settings')
+          .select('id')
+          .or(`user_id.eq.${targetUserId},email.eq.${resumeOwnerEmail}`)
+          .maybeSingle();
 
-  const payload = {
-    url: trimmedUrl,
-    user_id: targetUserId || null,
-    email: resumeOwnerEmail || null
-  };
+        const payload = {
+          url: trimmedUrl,
+          user_id: targetUserId || null,
+          email: resumeOwnerEmail || null
+        };
 
-  if (existing) {
-    await supabase
-      .from('portfolio_settings')
-      .update(payload)
-      .or(`user_id.eq.${targetUserId},email.eq.${resumeOwnerEmail}`);
+        if (existing) {
+          await supabase
+            .from('portfolio_settings')
+            .update(payload)
+            .or(`user_id.eq.${targetUserId},email.eq.${resumeOwnerEmail}`);
 
-    console.log("✅ Updated portfolio in Supabase");
-  } else {
-    await supabase
-      .from('portfolio_settings')
-      .insert(payload);
+          console.log("✅ Updated portfolio in Supabase");
+        } else {
+          await supabase
+            .from('portfolio_settings')
+            .insert(payload);
 
-    console.log("✅ Inserted new portfolio record in Supabase");
-  }
-}
+          console.log("✅ Inserted new portfolio record in Supabase");
+        }
+      }
+      // Check if a row exists specifically for this request_id
+      const { data: existingByReqId } = await supabase
+        .from('portfolio_settings')
+        .select('request_id')
+        .eq('request_id', currentJobRequestId)
+        .maybeSingle();
+
+      if (existingByReqId) {
+        // Update the existing row for this specific request_id
+        const { error: updateErr } = await supabase
+          .from('portfolio_settings')
+          .update({
+            url: trimmedUrl,
+            user_id: targetUserId || null,
+            email: resumeOwnerEmail || null,
+          })
+          .eq('request_id', currentJobRequestId);
+        if (updateErr) throw updateErr;
+        console.log("✅ Updated portfolio in Supabase for request_id:", currentJobRequestId);
+      } else {
+        // Insert a new row specifically for this request_id
+        const { error: insertErr } = await supabase.from('portfolio_settings').insert({
+          request_id: currentJobRequestId,
+          url: trimmedUrl,
+          user_id: targetUserId || null,
+          email: resumeOwnerEmail || null,
+        });
+        if (insertErr) throw insertErr;
+        console.log("✅ Inserted new portfolio record in Supabase for request_id:", currentJobRequestId);
+      }
+
+      // Portfolio is stored in portfolio_settings. crm_job_requests has no vercel_portfolio_url column.
+      await supabase.from('job_requests').update({ vercel_portfolio_url: trimmedUrl }).eq('id', currentJobRequestId);
 
       setPortfolioUrl(trimmedUrl);
       setTempPortfolioUrl(trimmedUrl);
       setHasManuallyUpdatedPortfolio(true);
       setIsEditingPortfolio(false);
-      showToast("Portfolio updated successfully", "success");
-
-      // Optional: Update current session's record too if it exists to ensure dashboard picks it up immediately
-      if (currentJobRequestId && isSafeUUID(currentJobRequestId)) {
-        supabase.from('crm_job_requests').update({ vercel_portfolio_url: trimmedUrl }).eq('id', currentJobRequestId).then(() => {});
-        supabase.from('job_requests').update({ vercel_portfolio_url: trimmedUrl }).eq('id', currentJobRequestId).then(() => {});
-      }
-
-
+      showToast("Portfolio updated successfully for this resume", "success");
     } catch (err: any) {
       console.error("Error saving portfolio:", err);
       showToast(err.message || "Failed to save portfolio link", "error");
@@ -926,8 +966,8 @@ const FinalResult: React.FC = () => {
     navigate(`${location.pathname}?${params.toString()}`, { replace: true });
   };
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate("/");
   };
   const enhancePDF = async (resumeUrlStr: string, currentRequestId: string) => {
@@ -942,9 +982,12 @@ const FinalResult: React.FC = () => {
         ? `${window.location.origin}/chat?resumeId=${currentRequestId}${emailParam}${resumeUrlParam}&portfolio=${encodeURIComponent(portfolioUrl)}&mode=chat`
         : `${window.location.origin}/chat?resumeId=${currentRequestId}${emailParam}${resumeUrlParam}&source=pdf&mode=chat`;
 
-      // Play Intro button → this app's final-result page
+      // Play Intro button → Career Identity page if career_identity, else final-result page
+      const isCareerIdentity = tier === 'career_identity';
       const portfolioParam = hasPortfolio ? `&portfolio=${encodeURIComponent(portfolioUrl)}` : '';
-      const playIntroUrl = `${window.location.origin}/final-result/${currentRequestId}?from=pdf&mode=video&source=pdf${emailParam}${resumeUrlParam}${portfolioParam}`;
+      const playIntroUrl = isCareerIdentity
+        ? `${window.location.origin}/career-identity/${currentRequestId}?source=pdf&autoPlayVideo=true${emailParam}${resumeUrlParam}`
+        : `${window.location.origin}/final-result/${currentRequestId}?from=pdf&mode=video&source=pdf${emailParam}${resumeUrlParam}${portfolioParam}`;
 
       const hasVideo = !!videoUrl;
 
@@ -984,7 +1027,7 @@ const FinalResult: React.FC = () => {
 
             // 1. Check if the link is physically in the top-right "button zone"
             const isInZone = rx1 > (width * 0.4) && ry1 > (height - 150);
-            
+
             // 2. Precise Dimension Matching: Our buttons are strictly 28px high.
             // Resume text links are typically 10-14px.
             const h = ry2 - ry1;
@@ -993,8 +1036,8 @@ const FinalResult: React.FC = () => {
 
             // 3. Fingerprint URI Check: Match our exact internal link schema
             const uriStr = uri instanceof PDFString ? uri.asString().toLowerCase() : "";
-            const isOurExactLink = 
-              (uriStr.includes("final-result") && uriStr.includes("mode=video") && uriStr.includes("source=pdf")) || 
+            const isOurExactLink =
+              (uriStr.includes("final-result") && uriStr.includes("mode=video") && uriStr.includes("source=pdf")) ||
               (uriStr.includes("/chat") && uriStr.includes("mode=chat") && (uriStr.includes("resumeid=") || uriStr.includes("castid=")));
 
             // Only remove if it's in the zone AND matches our physical size AND matches our URL fingerprint
@@ -1038,13 +1081,16 @@ const FinalResult: React.FC = () => {
 
       const topMargin = 5;
 
-      const totalW = (hasVideo ? (btnW_play + gap) : 0) + (hasPortfolio ? btnW_chat : 0);
+      // Always render both buttons when their respective conditions are met
+      // Chat button always draws regardless of portfolio
+      const totalW = (hasVideo ? (btnW_play + gap) : 0) + btnW_chat;
       let currentX = width - totalW - margin;
 
       const btnY = height - btnH - topMargin;
 
       // Draw Chat Button (Let's talk) — w=97px, h=28px, align-items: flex-end, icon 15x13
-      if (hasPortfolio) {
+      // Always render regardless of portfolio — the chat URL already handles both cases
+      {
         const chatButtonDataUrl = await generateLetsTalkImage("Let's Talk", "/Vector.svg");
         if (chatButtonDataUrl) {
           const chatBytes = await fetch(chatButtonDataUrl).then(r => r.arrayBuffer());
@@ -1116,16 +1162,16 @@ const FinalResult: React.FC = () => {
         ? candidateName
         : (resumeFileName && resumeFileName !== "Resume.pdf"
           ? resumeFileName.split('.')[0].split('?')[0]
-              .replace(/^user_careercast_\d+(_|$)/i, '')
-              .replace(/_Digitalresume|_resume/gi, '')
+            .replace(/^user_careercast_\d+(_|$)/i, '')
+            .replace(/_Digitalresume|_resume/gi, '')
           : "Candidate");
-      
+
       if (!resolvedName || resolvedName.trim() === "" || resolvedName === "_") {
-        resolvedName = resumeFileName && resumeFileName !== "Resume.pdf" 
-          ? resumeFileName.split('.')[0].split('?')[0] 
+        resolvedName = resumeFileName && resumeFileName !== "Resume.pdf"
+          ? resumeFileName.split('.')[0].split('?')[0]
           : "Candidate";
       }
-      
+
       let safeFileName = resolvedName.replace(/\s+/g, '_').replace(/[^a-zA-Z0-9_-]/g, '').toLowerCase();
       if (!safeFileName || safeFileName === "" || safeFileName === "_") {
         safeFileName = "resume";
@@ -1176,10 +1222,10 @@ const FinalResult: React.FC = () => {
         a.click();
         document.body.removeChild(a);
         window.URL.revokeObjectURL(downloadUrl);
-        setShowDownloadPrompt(true); 
+        setShowDownloadPrompt(true);
       } catch (enhanceErr) {
         console.error("❌ Enhancement failed, trying proxied original download:", enhanceErr);
-        
+
         try {
           const proxiedUrl = getProxiedUrl(resumeUrl);
           const response = await fetch(proxiedUrl);
@@ -1308,107 +1354,122 @@ const FinalResult: React.FC = () => {
 
           {/* Primary Action Group: Visible to both owner and visitor */}
           {(user || isExternalVisitor) && (
-                <div className="flex items-center gap-2 md:contents">
-                  <Button
-                    variant="outline"
-                    onClick={handleDownloadEnhanced}
-                    className="flex items-center gap-1.5 border-blue-500 text-blue-600 h-9 md:h-10 px-2.5 md:px-4 shrink-0 transition-opacity"
-                    disabled={!resumeUrl || loading || isSyncingWithVercel}
-                  >
-                    {loading || isSyncingWithVercel ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                    <span className="text-xs md:text-sm font-semibold hidden lg:inline">Download Enhanced Resume</span>
-                    <span className="text-xs md:text-sm font-semibold lg:hidden">Download</span>
-                  </Button>
+            <div className="flex items-center gap-2 md:contents">
+              <Button
+                variant="outline"
+                onClick={handleDownloadEnhanced}
+                className="flex items-center gap-1.5 border-blue-500 text-blue-600 h-9 md:h-10 px-2.5 md:px-4 shrink-0 transition-opacity"
+                disabled={!resumeUrl || loading || isSyncingWithVercel}
+              >
+                {loading || isSyncingWithVercel ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                <span className="text-xs md:text-sm font-semibold hidden lg:inline">Download Enhanced Resume</span>
+                <span className="text-xs md:text-sm font-semibold lg:hidden">Download</span>
+              </Button>
 
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      const currentCastId = castId || idFromQuery || localStorage.getItem("current_job_request_id");
-                      const emailsToTry = [resumeOwnerEmail, resumeOwnerAppEmail].filter(Boolean) as string[];
-                      const emailParamValue = emailsToTry[0] ? `?email=${encodeURIComponent(emailsToTry[0])}` : '';
-                      const shareableLink = `${window.location.origin}/final-result/${currentCastId || "profile"}${emailParamValue}`;
-                      
-                      navigator.clipboard.writeText(shareableLink).then(() => {
-                        setCopied(true);
-                        showToast('Link copied to clipboard! Share the link.', 'success');
-                        setTimeout(() => setCopied(false), 2000);
-                      }).catch(err => {
-                        console.error('Copy failed:', err);
-                        showToast('Failed to copy link. Please try again.', 'error');
-                      });
-                    }}
-                    className={`flex items-center gap-1.5 h-9 md:h-10 px-2.5 md:px-4 shrink-0 transition-all duration-300 ${
-                      copied 
-                      ? 'border-emerald-500 bg-emerald-50 text-emerald-600 shadow-inner' 
-                      : 'border-green-500 text-green-600 hover:bg-green-50'
-                    }`}
-                  >
-                    {copied ? <CheckCircle className="h-4 w-4 animate-in zoom-in" /> : <Link className="h-4 w-4" />}
-                    <span className="text-xs md:text-sm font-semibold hidden sm:inline">
-                      {copied ? 'Copied!' : 'Copy Link'}
-                    </span>
-                    <span className="text-xs md:text-sm font-semibold sm:hidden">
-                      {copied ? 'Copied' : 'Copy'}
-                    </span>
-                  </Button>
-                </div>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const currentCastId = castId || idFromQuery || localStorage.getItem("current_job_request_id");
+                  const emailsToTry = [resumeOwnerEmail, resumeOwnerAppEmail].filter(Boolean) as string[];
+                  const emailParamValue = emailsToTry[0] ? `?email=${encodeURIComponent(emailsToTry[0])}` : '';
+                  const shareableLink = `${window.location.origin}/final-result/${currentCastId || "profile"}${emailParamValue}`;
+
+                  navigator.clipboard.writeText(shareableLink).then(() => {
+                    setCopied(true);
+                    showToast('Link copied to clipboard! Share the link.', 'success');
+                    setTimeout(() => setCopied(false), 2000);
+                  }).catch(err => {
+                    console.error('Copy failed:', err);
+                    showToast('Failed to copy link. Please try again.', 'error');
+                  });
+                }}
+                className={`flex items-center gap-1.5 h-9 md:h-10 px-2.5 md:px-4 shrink-0 transition-all duration-300 ${copied
+                  ? 'border-emerald-500 bg-emerald-50 text-emerald-600 shadow-inner'
+                  : 'border-green-500 text-green-600 hover:bg-green-50'
+                  }`}
+              >
+                {copied ? <CheckCircle className="h-4 w-4 animate-in zoom-in" /> : <Link className="h-4 w-4" />}
+                <span className="text-xs md:text-sm font-semibold hidden sm:inline">
+                  {copied ? 'Copied!' : 'Copy Link'}
+                </span>
+                <span className="text-xs md:text-sm font-semibold sm:hidden">
+                  {copied ? 'Copied' : 'Copy'}
+                </span>
+              </Button>
+            </div>
           )}
 
           {videoUrl && (
-              <button
-                onClick={() => {
-                  const currentCastId = castId || idFromQuery || "profile";
-                  trackEvent('play_intro', currentCastId);
-                  const params = new URLSearchParams(location.search);
-                  params.set('mode', 'video');
-                  navigate(`${location.pathname}?${params.toString()}`, { replace: true });
-                  setPanelMode('video');
-                  setIsPanelOpen(true);
-                }}
-                className="inline-flex items-center justify-center gap-1.5 md:gap-[8px] h-9 md:h-10 px-2.5 md:px-4 rounded-lg bg-[#0A66C2] text-white border-2 border-[#CEDFF9] hover:brightness-110 shadow-[2px_2px_4.1px_0_rgba(0,0,0,0.25)] transition-all shrink-0 whitespace-nowrap"
-                style={{
-                  fontFamily: 'Poppins, sans-serif',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  letterSpacing: '-0.006px',
-                  color: '#FFF',
-                  textAlign: 'center'
-                }}
-              >
-                <img src="/Frame 215.svg" alt="Play" className="w-3.5 h-3.5 md:w-5 md:h-5 shrink-0" />
-                <span className="hidden min-[400px]:inline">Play Intro</span>
-                <span className="min-[400px]:hidden text-[11px]">Intro</span>
-              </button>
+            <button
+              onClick={() => {
+                const currentCastId = castId || idFromQuery || "profile";
+                trackEvent('play_intro', currentCastId);
+
+                // Play the intro video in place on this same page
+                const params = new URLSearchParams(location.search);
+                params.set('mode', 'video');
+                navigate(`${location.pathname}?${params.toString()}`, { replace: true });
+                setPanelMode('video');
+                setIsPanelOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 md:gap-[8px] h-9 md:h-10 px-2.5 md:px-4 rounded-lg bg-[#0A66C2] text-white border-2 border-[#CEDFF9] hover:brightness-110 shadow-[2px_2px_4.1px_0_rgba(0,0,0,0.25)] transition-all shrink-0 whitespace-nowrap"
+              style={{
+                fontFamily: 'Poppins, sans-serif',
+                fontSize: '12px',
+                fontWeight: 600,
+                letterSpacing: '-0.006px',
+                color: '#FFF',
+                textAlign: 'center'
+              }}
+            >
+              <img src="/Frame 215.svg" alt="Play" className="w-3.5 h-3.5 md:w-5 md:h-5 shrink-0" />
+              <span className="hidden min-[400px]:inline">Play Intro</span>
+              <span className="min-[400px]:hidden text-[11px]">Intro</span>
+            </button>
+          )}
+
+          {tier === 'career_identity' && (
+            <button
+              onClick={() => {
+                const currentCastId = castId || idFromQuery || "profile";
+                navigate(`/career-identity/${currentCastId}`);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 md:gap-[8px] h-9 md:h-10 px-2.5 md:px-4 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 text-white border-2 border-amber-200 hover:brightness-110 shadow-[2px_2px_4.1px_0_rgba(0,0,0,0.25)] transition-all shrink-0 whitespace-nowrap text-xs md:text-sm font-semibold"
+            >
+              <Sparkles className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0 text-white" />
+              <span className="hidden min-[450px]:inline">Career Identity</span>
+              <span className="min-[450px]:hidden text-[11px]">CI</span>
+            </button>
           )}
 
           {!!portfolioUrl && (
-              <button
-                onClick={() => {
-                  const currentCastId = castId || idFromQuery || "profile";
-                  const emailsToTry = [resumeOwnerEmail, resumeOwnerAppEmail].filter(Boolean) as string[];
-                  const emailParamForChat = emailsToTry[0] ? `&email=${encodeURIComponent(emailsToTry[0])}` : '';
-                  const resumeUrlParamForChat = resumeUrl ? `&resumeUrl=${encodeURIComponent(resumeUrl)}` : '';
-                  const portfolioParamForChat = portfolioUrl ? `&portfolio=${encodeURIComponent(portfolioUrl)}` : '';
-                  
-                  // Redirect to the dedicated Portfolio + Chat page
-                  navigate(`/chat?resumeId=${currentCastId}${emailParamForChat}${resumeUrlParamForChat}${portfolioParamForChat}&mode=chat`);
-                  
-                  trackEvent('lets_talk', currentCastId);
-                }}
-                className="flex items-center justify-center gap-1.5 md:gap-[8px] h-9 md:h-10 px-2.5 md:px-4 rounded-lg bg-[#0A66C2] text-white border-2 border-[#CEDFF9] hover:brightness-110 shadow-[-1px_1px_4px_0_rgba(0,0,0,0.25)] transition-all shrink-0 whitespace-nowrap"
-                style={{
-                  fontFamily: 'Poppins, sans-serif',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  letterSpacing: '-0.006px',
-                  color: '#FFF',
-                  textAlign: 'center'
-                }}
-              >
-                <img src="/Vector.svg" alt="Chat" className="w-3.5 h-3 md:w-[18px] md:h-[16px] shrink-0" />
-                <span className="hidden min-[400px]:inline">Let's Talk</span>
-                <span className="min-[400px]:hidden text-[11px]">Talk</span>
-              </button>
+            <button
+              onClick={() => {
+                const currentCastId = castId || idFromQuery || "profile";
+                trackEvent('lets_talk', currentCastId);
+
+                const emailsToTry = [resumeOwnerEmail, resumeOwnerAppEmail].filter(Boolean) as string[];
+                const emailParamForChat = emailsToTry[0] ? `&email=${encodeURIComponent(emailsToTry[0])}` : '';
+                const resumeUrlParamForChat = resumeUrl ? `&resumeUrl=${encodeURIComponent(resumeUrl)}` : '';
+                const portfolioParamForChat = `&portfolio=${encodeURIComponent(portfolioUrl)}`;
+
+                // Redirect to the dedicated Portfolio + Chat page
+                navigate(`/chat?resumeId=${currentCastId}${emailParamForChat}${resumeUrlParamForChat}${portfolioParamForChat}&mode=chat`);
+              }}
+              className="flex items-center justify-center gap-1.5 md:gap-[8px] h-9 md:h-10 px-2.5 md:px-4 rounded-lg bg-[#0A66C2] text-white border-2 border-[#CEDFF9] hover:brightness-110 shadow-[-1px_1px_4px_0_rgba(0,0,0,0.25)] transition-all shrink-0 whitespace-nowrap"
+              style={{
+                fontFamily: 'Poppins, sans-serif',
+                fontSize: '12px',
+                fontWeight: 600,
+                letterSpacing: '-0.006px',
+                color: '#FFF',
+                textAlign: 'center'
+              }}
+            >
+              <img src="/Vector.svg" alt="Chat" className="w-3.5 h-3 md:w-[18px] md:h-[16px] shrink-0" />
+              <span className="hidden min-[400px]:inline">Let's Talk</span>
+              <span className="min-[400px]:hidden text-[11px]">Talk</span>
+            </button>
           )}
 
           <div className="flex items-center gap-3 ml-auto">
@@ -1481,7 +1542,7 @@ const FinalResult: React.FC = () => {
 
 
       {
-        isPanelOpen && (
+        isPanelOpen && (panelMode !== 'video' || videoUrl) && (
           <ResumeChatPanel
             isOpen={isPanelOpen}
             onClose={closePanel}
