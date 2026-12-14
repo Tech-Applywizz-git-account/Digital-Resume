@@ -1,22 +1,22 @@
 import { createClient } from "@supabase/supabase-js";
 
 /**
- * Logs a single Azure OpenAI API call to `public.azure_token_usage`.
+ * Logs a single Claude API call to `public.claude_token_usage`.
  *
  * User resolution strategy:
  *   1. Receive `user_id` — the authenticated Supabase user or portfolio owner ID.
  *   2. Use explicit `email` if provided; otherwise query `public.digital_resume_by_crm` by `user_id`.
  *   3. If CRM lookup is missing, fall back to `profiles` table.
  *   4. If email is still unresolved, log warning and abort (since `email` column is NOT NULL).
- *   5. Directly aggregate into `public.azure_token_usage` for (user_id, product='digital_resume', task_type, task_date).
+ *   5. Directly aggregate into `public.claude_token_usage` for (user_id, product='digital_resume', task_type, task_date).
  *
  * @param {Object}       options
  * @param {string}       options.user_id           - Supabase Auth UUID (required)
  * @param {string}       options.task_type         - 'generate_introduction' | 'resume_chat' | 'rerecording'
- * @param {string}       options.model             - Model identifier from Azure OpenAI response
- * @param {string|null}  [options.deployment_name] - Azure deployment name
- * @param {string|null}  [options.azure_request_id]- Azure response .id field
- * @param {Object|null}  [options.usage]           - completionResponse.usage from Azure SDK
+ * @param {string}       options.model             - Model identifier from Claude response
+ * @param {string|null}  [options.deployment_name] - Optional Claude deployment name
+ * @param {string|null}  [options.azure_request_id]- Request ID stored in the existing schema column
+ * @param {Object|null}  [options.usage]           - Normalized Claude usage
  * @param {number|null}  [options.response_time_ms]- Wall-clock ms for the Azure call
  * @param {boolean}      [options.is_success]      - Whether the Azure call succeeded
  * @param {string|null}  [options.error_message]   - Error message on failure
@@ -24,7 +24,7 @@ import { createClient } from "@supabase/supabase-js";
  * @param {string|null}  [options.email]           - Optional explicit email
  * @param {string}       [options.product]         - Product identifier (default: 'digital_resume')
  */
-export async function logAzureUsage(options) {
+export async function logClaudeUsage(options) {
   const {
     user_id: rawUserId,
     task_type,
@@ -42,19 +42,19 @@ export async function logAzureUsage(options) {
 
   // ── 1. Validate inputs ──────────────────────────────────────────────────────
   const user_id = rawUserId || null;
-  const resolvedModel = model || deployment_name || process.env.AZURE_OPENAI_MODEL || process.env.AZURE_OPENAI_DEPLOYMENT || 'gpt-5-mini';
+  const resolvedModel = model || deployment_name || process.env.ANTHROPIC_MODEL || 'claude-sonnet-5';
 
-  console.log("========== AZURE TOKEN LOGGER START ==========");
+  console.log("========== CLAUDE TOKEN LOGGER START ==========");
   console.log("Product:", product);
   console.log("Task Type:", task_type);
   console.log("User ID:", user_id);
   console.log("Model:", resolvedModel);
   console.log("Deployment:", deployment_name);
-  console.log("Azure Request ID:", azure_request_id);
+  console.log("Claude Request ID:", azure_request_id);
   console.log("==============================================");
 
   if (!user_id) {
-    console.error("❌ logAzureUsage: `user_id` is required.", { task_type });
+    console.error("❌ logClaudeUsage: `user_id` is required.", { task_type });
     return;
   }
 
@@ -62,7 +62,7 @@ export async function logAzureUsage(options) {
   const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   if (!supabaseUrl || !supabaseServiceKey) {
-    console.error("❌ logAzureUsage: Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
+    console.error("❌ logClaudeUsage: Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
     return;
   }
 
@@ -81,7 +81,7 @@ export async function logAzureUsage(options) {
           .maybeSingle();
 
         if (crmErr) {
-          console.warn("⚠️ logAzureUsage: CRM lookup warning:", crmErr.message);
+          console.warn("⚠️ logClaudeUsage: CRM lookup warning:", crmErr.message);
         }
 
         if (crmRecord?.email) {
@@ -99,13 +99,13 @@ export async function logAzureUsage(options) {
           }
         }
       } catch (lookupErr) {
-        console.error("❌ logAzureUsage: Error resolving user email:", lookupErr?.message);
+        console.error("❌ logClaudeUsage: Error resolving user email:", lookupErr?.message);
       }
     }
 
     if (!email) {
       console.error(
-        `❌ logAzureUsage: Unable to resolve email for user_id="${user_id}". ` +
+        `❌ logClaudeUsage: Unable to resolve email for user_id="${user_id}". ` +
         `Token usage for task_type="${task_type}" cannot be saved.`
       );
       return;
@@ -163,10 +163,10 @@ export async function logAzureUsage(options) {
     console.log("totalCompletionTokens:", total_completion_tokens);
     console.log("============================================");
 
-    // ── 4. Save directly into public.azure_token_usage ────────────────────────
+    // ── 4. Save directly into public.claude_token_usage ───────────────────────
     // Find existing daily aggregation row for (user_id, product, task_type, task_date)
     const { data: existingRow, error: findErr } = await supabaseAdmin
-      .from('azure_token_usage')
+      .from('claude_token_usage')
       .select('*')
       .eq('user_id', user_id)
       .eq('product', product)
@@ -175,13 +175,13 @@ export async function logAzureUsage(options) {
       .maybeSingle();
 
     if (findErr) {
-      console.warn("⚠️ Query existing azure_token_usage note:", findErr.message);
+      console.warn("⚠️ Query existing claude_token_usage note:", findErr.message);
     }
 
     if (!existingRow) {
       // Insert new aggregation row
       const { error: insertErr } = await supabaseAdmin
-        .from('azure_token_usage')
+        .from('claude_token_usage')
         .insert({
           lead_id: lead_id || null,
           user_id: user_id,
@@ -189,7 +189,7 @@ export async function logAzureUsage(options) {
           product: product,
           task_date: task_date,
           task_type: task_type,
-          source: 'Azure OpenAI',
+          source: 'Claude',
           model: resolvedModel,
           deployment_name: deployment_name,
           azure_request_id: azure_request_id,
@@ -208,7 +208,7 @@ export async function logAzureUsage(options) {
         if (insertErr.code === '23505') {
           // Concurrent insert race condition: fetch again and update
           const { data: retryRow } = await supabaseAdmin
-            .from('azure_token_usage')
+            .from('claude_token_usage')
             .select('*')
             .eq('user_id', user_id)
             .eq('product', product)
@@ -259,7 +259,7 @@ export async function logAzureUsage(options) {
     }
   } catch (loggingError) {
     // Usage logging must never turn a successful AI response into an API error.
-    console.error("❌ Azure token usage logging failed:", loggingError);
+    console.error("❌ Claude token usage logging failed:", loggingError);
   }
 }
 
@@ -279,7 +279,7 @@ async function updateExistingRow(supabaseAdmin, existing, newValues) {
   const updatedCompletionList = appendTokens(existing.api_completion_tokens, newValues.api_completion_tokens);
 
   const { error: updateErr } = await supabaseAdmin
-    .from('azure_token_usage')
+    .from('claude_token_usage')
     .update({
       product: newValues.product || 'digital_resume',
       model: newValues.model,

@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { logAzureUsage } from "./utils/tokenLogger.js";
+import { logClaudeUsage } from "./utils/tokenLogger.js";
 import { createAnthropicMessage, getAnthropicConfig } from "./utils/anthropic.js";
 
 export default async function handler(req, res) {
@@ -122,7 +122,7 @@ export default async function handler(req, res) {
 
     // Await log success
     try {
-      await logAzureUsage({
+      await logClaudeUsage({
         lead_id: null,
         user_id,
         email: email || null,
@@ -158,7 +158,7 @@ export default async function handler(req, res) {
     
     // Await log failure
     try {
-      await logAzureUsage({
+      await logClaudeUsage({
         lead_id: null,
         user_id,
         email: email || null,

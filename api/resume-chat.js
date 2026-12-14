@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { logAzureUsage } from "./utils/tokenLogger.js";
+import { logClaudeUsage } from "./utils/tokenLogger.js";
 import { createAnthropicMessage, getAnthropicConfig } from "./utils/anthropic.js";
 
 export default async function handler(req, res) {
@@ -207,9 +207,9 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
 
       console.log("ANTHROPIC USAGE:", completionResponse.usage);
 
-      // --- Log token usage to azure_token_usage (awaiting) ---
+      // --- Log token usage to claude_token_usage (awaiting) ---
       try {
-        await logAzureUsage({
+        await logClaudeUsage({
           lead_id: null,
           user_id,
           email: email || null,
@@ -237,9 +237,9 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
         message: apiError.message,
       });
 
-      // --- Log failure to azure_token_usage (awaiting) ---
+      // --- Log failure to claude_token_usage (awaiting) ---
       try {
-        await logAzureUsage({
+        await logClaudeUsage({
           lead_id: null,
           user_id,
           email: email || null,
