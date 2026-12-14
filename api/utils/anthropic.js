@@ -12,7 +12,7 @@ export function getAnthropicConfig() {
   return {
     apiKey,
     workspaceId,
-    model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-5",
+    model: process.env.ANTHROPIC_MODEL || "claude-sonnet-5",
   };
 }
 
@@ -29,27 +29,60 @@ export async function createAnthropicMessage({ system, messages, maxTokens }) {
     throw error;
   }
 
-  const response = await fetch(ANTHROPIC_MESSAGES_URL, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "x-api-key": config.apiKey,
-      "anthropic-version": ANTHROPIC_VERSION,
-    },
-    body: JSON.stringify({
-      model: config.model,
-      system,
-      messages,
-      max_tokens: maxTokens,
-    }),
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 30000);
+  let response;
 
-  const data = await response.json();
+  try {
+    response = await fetch(ANTHROPIC_MESSAGES_URL, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": config.apiKey,
+        "anthropic-version": ANTHROPIC_VERSION,
+      },
+      body: JSON.stringify({
+        model: config.model,
+        system,
+        messages,
+        max_tokens: maxTokens,
+      }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    const timeoutError = new Error(
+      error?.name === "AbortError" ? "Anthropic request timed out" : "Unable to reach Anthropic"
+    );
+    timeoutError.status = error?.name === "AbortError" ? 504 : 502;
+    timeoutError.publicMessage = "The AI service could not be reached. Please try again shortly.";
+    throw timeoutError;
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const responseText = await response.text();
+  let data = null;
+  try {
+    data = responseText ? JSON.parse(responseText) : null;
+  } catch {
+    const error = new Error("Anthropic returned an invalid response");
+    error.status = 502;
+    error.publicMessage = "The AI service returned an invalid response. Please try again.";
+    throw error;
+  }
+
   if (!response.ok) {
-    const error = new Error(data?.error?.message || "Anthropic API request failed");
+    const providerMessage = data?.error?.message || "Anthropic API request failed";
+    const error = new Error(providerMessage);
     error.status = response.status;
     error.code = data?.error?.type;
-    error.error = data;
+    error.publicMessage = response.status === 401 || response.status === 403
+      ? "The AI service authentication failed. Please contact support."
+      : response.status === 429
+        ? "The AI service is temporarily busy. Please try again shortly."
+        : response.status >= 500
+          ? "The AI service is temporarily unavailable. Please try again shortly."
+          : "The AI service rejected the request. Please try again.";
     throw error;
   }
 
@@ -57,13 +90,13 @@ export async function createAnthropicMessage({ system, messages, maxTokens }) {
     ...data,
     requestId: response.headers.get("request-id"),
     model: data.model || config.model,
-    text: Array.isArray(data.content)
+    text: Array.isArray(data?.content)
       ? data.content.filter((block) => block?.type === "text").map((block) => block.text).join("")
       : "",
     usage: {
-      prompt_tokens: data.usage?.input_tokens || 0,
-      completion_tokens: data.usage?.output_tokens || 0,
-      total_tokens: (data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0),
+      prompt_tokens: data?.usage?.input_tokens || 0,
+      completion_tokens: data?.usage?.output_tokens || 0,
+      total_tokens: (data?.usage?.input_tokens || 0) + (data?.usage?.output_tokens || 0),
     },
   };
 }

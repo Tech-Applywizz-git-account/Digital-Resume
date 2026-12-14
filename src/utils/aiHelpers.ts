@@ -64,7 +64,7 @@ export const callOpenAI = async (
 
     if (response.ok) {
       const data = await response.json();
-      if (data.introduction && !data.introduction.includes("Please set AZURE_OPENAI_API_KEY")) {
+      if (data.introduction && !data.introduction.includes("Please configure the Anthropic credentials")) {
         return data.introduction;
       }
       console.warn("⚠️ API returned mock/missing key message. Falling back to rich local mock.");
