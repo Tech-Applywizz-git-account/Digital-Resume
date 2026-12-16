@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { getPrimaryAnthropicModel } from "./anthropic.js";
 
 /**
  * Logs a single Claude API call to `public.claude_token_usage`.
@@ -42,7 +43,8 @@ export async function logClaudeUsage(options) {
 
   // ── 1. Validate inputs ──────────────────────────────────────────────────────
   const user_id = rawUserId || null;
-  const resolvedModel = model || deployment_name || process.env.ANTHROPIC_MODEL || 'claude-sonnet-5';
+  const resolvedModel = model || deployment_name || getPrimaryAnthropicModel();
+  const isSuccess = Boolean(is_success);
 
   console.log("========== CLAUDE TOKEN LOGGER START ==========");
   console.log("Product:", product);
@@ -51,17 +53,19 @@ export async function logClaudeUsage(options) {
   console.log("Model:", resolvedModel);
   console.log("Deployment:", deployment_name);
   console.log("Claude Request ID:", azure_request_id);
+  console.log("Success:", isSuccess);
   console.log("==============================================");
 
+  const supabaseAdminClient = options.supabaseClient || null;
   const supabaseUrl        = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.VITE_SUPABASE_URL;
   const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!supabaseUrl || !supabaseServiceKey) {
+  if (!supabaseAdminClient && (!supabaseUrl || !supabaseServiceKey)) {
     console.error("❌ logClaudeUsage: Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.");
     return;
   }
 
-  const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+  const supabaseAdmin = supabaseAdminClient || createClient(supabaseUrl, supabaseServiceKey);
 
   try {
     // ── 2. Resolve email (required because email column is NOT NULL) ──────────
@@ -106,8 +110,10 @@ export async function logClaudeUsage(options) {
       return;
     }
 
-    // ── 3. Map Azure token counts ─────────────────────────────────────────────
-    const usages = Array.isArray(usage) ? usage : (usage ? [usage] : []);
+    // ── 3. Map Claude token counts (only positive tokens for successful requests)
+    const usages = isSuccess
+      ? (Array.isArray(usage) ? usage : (usage ? [usage] : []))
+      : [];
 
     let total_input_tokens = 0;
     let total_output_tokens = 0;
@@ -123,9 +129,9 @@ export async function logClaudeUsage(options) {
     };
 
     for (const u of usages) {
-      const pTokens = numericTokenCount(u?.prompt_tokens);
-      const cTokens = numericTokenCount(u?.completion_tokens);
-      const tTokens = numericTokenCount(u?.total_tokens);
+      const pTokens = numericTokenCount(u?.prompt_tokens ?? u?.input_tokens);
+      const cTokens = numericTokenCount(u?.completion_tokens ?? u?.output_tokens);
+      const tTokens = numericTokenCount(u?.total_tokens ?? (pTokens + cTokens));
 
       total_input_tokens += pTokens;
       total_output_tokens += cTokens;
@@ -144,12 +150,13 @@ export async function logClaudeUsage(options) {
 
     console.log("========== TOKEN DATA BEFORE SAVE ==========");
     console.log("user_id:", user_id);
-    console.log("email:", email);
+    console.log("emailPresent:", Boolean(email));
     console.log("product:", product);
     console.log("task_type:", task_type);
     console.log("task_date:", task_date);
     console.log("model:", resolvedModel);
     console.log("deployment_name:", deployment_name);
+    console.log("is_success:", isSuccess);
     console.log("inputTokensList:", api_input_tokens_list);
     console.log("outputTokensList:", api_output_tokens_list);
     console.log("completionTokensList:", api_completion_tokens);
@@ -199,7 +206,7 @@ export async function logClaudeUsage(options) {
           api_output_tokens_list: api_output_tokens_list,
           api_completion_tokens: api_completion_tokens,
           response_time_ms: response_time_ms,
-          is_success: is_success,
+          is_success: isSuccess,
           error_message: error_message,
         });
 
@@ -231,7 +238,7 @@ export async function logClaudeUsage(options) {
               api_output_tokens_list,
               api_completion_tokens,
               response_time_ms,
-              is_success,
+              is_success: isSuccess,
               error_message,
               product,
             });
@@ -255,7 +262,7 @@ export async function logClaudeUsage(options) {
         api_output_tokens_list,
         api_completion_tokens,
         response_time_ms,
-        is_success,
+        is_success: isSuccess,
         error_message,
         product,
       });
@@ -277,26 +284,33 @@ async function updateExistingRow(supabaseAdmin, existing, newValues) {
     return `${existingList},${newList}`;
   };
 
-  const updatedInputList = appendTokens(existing.api_input_tokens_list, newValues.api_input_tokens_list);
-  const updatedOutputList = appendTokens(existing.api_output_tokens_list, newValues.api_output_tokens_list);
-  const updatedCompletionList = appendTokens(existing.api_completion_tokens, newValues.api_completion_tokens);
+  const preserveExistingSuccess = !newValues.is_success && Boolean(existing.is_success);
+  const updatedInputList = newValues.is_success
+    ? appendTokens(existing.api_input_tokens_list, newValues.api_input_tokens_list)
+    : (existing.api_input_tokens_list || '');
+  const updatedOutputList = newValues.is_success
+    ? appendTokens(existing.api_output_tokens_list, newValues.api_output_tokens_list)
+    : (existing.api_output_tokens_list || '');
+  const updatedCompletionList = newValues.is_success
+    ? appendTokens(existing.api_completion_tokens, newValues.api_completion_tokens)
+    : (existing.api_completion_tokens || '');
 
   const { error: updateErr } = await supabaseAdmin
     .from('claude_token_usage')
     .update({
       product: newValues.product || 'digital_resume',
-      model: newValues.model,
-      deployment_name: newValues.deployment_name,
+      model: preserveExistingSuccess ? (existing.model || newValues.model) : newValues.model,
+      deployment_name: preserveExistingSuccess ? existing.deployment_name : newValues.deployment_name,
       azure_request_id: newValues.azure_request_id || existing.azure_request_id,
-      total_input_tokens: (existing.total_input_tokens || 0) + newValues.total_input_tokens,
-      total_output_tokens: (existing.total_output_tokens || 0) + newValues.total_output_tokens,
-      total_completion_tokens: (existing.total_completion_tokens || 0) + newValues.total_completion_tokens,
+      total_input_tokens: (existing.total_input_tokens || 0) + (newValues.is_success ? newValues.total_input_tokens : 0),
+      total_output_tokens: (existing.total_output_tokens || 0) + (newValues.is_success ? newValues.total_output_tokens : 0),
+      total_completion_tokens: (existing.total_completion_tokens || 0) + (newValues.is_success ? newValues.total_completion_tokens : 0),
       api_input_tokens_list: updatedInputList,
       api_output_tokens_list: updatedOutputList,
       api_completion_tokens: updatedCompletionList,
       response_time_ms: (existing.response_time_ms || 0) + (newValues.response_time_ms || 0),
-      is_success: newValues.is_success,
-      error_message: newValues.error_message || null,
+      is_success: preserveExistingSuccess ? true : Boolean(newValues.is_success),
+      error_message: newValues.is_success ? null : (newValues.error_message || null),
     })
     .eq('id', existing.id);
 

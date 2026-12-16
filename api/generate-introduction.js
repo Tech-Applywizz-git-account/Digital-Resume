@@ -2,7 +2,13 @@ import { createClient } from "@supabase/supabase-js";
 import { logClaudeUsage } from "./utils/tokenLogger.js";
 import { createAnthropicMessage, getAnthropicConfig } from "./utils/anthropic.js";
 
-export default async function handler(req, res) {
+export function createGenerateIntroductionHandler({
+  createMessage = createAnthropicMessage,
+  getConfig = getAnthropicConfig,
+  logUsage = logClaudeUsage,
+  createSupabaseClient = createClient,
+} = {}) {
+  return async function handler(req, res) {
   // --- CORS headers ---
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
@@ -47,7 +53,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Prompt is required" });
   }
 
-  const anthropicConfig = getAnthropicConfig();
+  const anthropicConfig = getConfig();
 
   if (!anthropicConfig) {
     return res.status(200).json({
@@ -70,7 +76,7 @@ export default async function handler(req, res) {
         const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
         const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (supabaseUrl && supabaseServiceKey) {
-          const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+          const supabaseAdmin = createSupabaseClient(supabaseUrl, supabaseServiceKey);
           const { data: { user } } = await supabaseAdmin.auth.getUser(token);
           if (user) {
             if (!user_id) user_id = user.id;
@@ -89,7 +95,7 @@ export default async function handler(req, res) {
       const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
       const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
       if (supabaseUrl && supabaseServiceKey) {
-        const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+        const supabaseAdmin = createSupabaseClient(supabaseUrl, supabaseServiceKey);
         const { data: crmUser } = await supabaseAdmin
           .from('digital_resume_by_crm')
           .select('user_id')
@@ -99,7 +105,7 @@ export default async function handler(req, res) {
           user_id = crmUser.user_id;
           console.log(`✅ generate-introduction: Resolved user_id via email fallback: ${user_id}`);
         } else {
-          console.warn(`⚠️ generate-introduction: No CRM record for email="${email}". Token usage will NOT be logged.`);
+          console.warn("⚠️ generate-introduction: No CRM record found for user. Token usage will NOT be logged.");
         }
       }
     } catch (lookupErr) {
@@ -111,7 +117,7 @@ export default async function handler(req, res) {
   let anthropicResponse;
 
   try {
-    anthropicResponse = await createAnthropicMessage({
+    anthropicResponse = await createMessage({
       system: "You are a professional career coach.",
       messages: [{ role: "user", content: prompt }],
       maxTokens: process.env.ANTHROPIC_MAX_TOKENS ? parseInt(process.env.ANTHROPIC_MAX_TOKENS, 10) : 800,
@@ -120,9 +126,18 @@ export default async function handler(req, res) {
 
     console.log("ANTHROPIC USAGE:", anthropicResponse.usage);
 
-    // Await log success
+    if (!anthropicResponse.text) {
+      const emptyResponseError = new Error("No content returned from Anthropic");
+      emptyResponseError.status = 502;
+      emptyResponseError.code = "invalid_response";
+      emptyResponseError.model = anthropicResponse.model || anthropicConfig.model;
+      emptyResponseError.publicMessage = "No content returned from Anthropic";
+      throw emptyResponseError;
+    }
+
+    // Await log success only after confirming a non-empty AI response
     try {
-      await logClaudeUsage({
+      await logUsage({
         lead_id: null,
         user_id,
         email: email || null,
@@ -139,32 +154,28 @@ export default async function handler(req, res) {
       console.error("Introduction usage logging error:", loggingError);
     }
 
-    if (anthropicResponse.text) {
-      return res.status(200).json({
-        success: true,
-        introduction: anthropicResponse.text,
-      });
-    } else {
-      return res.status(500).json({ 
-        status: 500,
-        code: "invalid_response",
-        message: "No content returned from Anthropic",
-      });
-    }
+    return res.status(200).json({
+      success: true,
+      introduction: anthropicResponse.text,
+    });
 
   } catch (apiError) {
     const responseTimeMs = Date.now() - startTime;
-    console.error("Anthropic API Error in generate-introduction:", apiError.message);
+    console.error("Anthropic API Error in generate-introduction:", {
+      status: apiError.status || 502,
+      code: apiError.code || "unknown_code",
+      message: apiError.message,
+    });
     
     // Await log failure
     try {
-      await logClaudeUsage({
+      await logUsage({
         lead_id: null,
         user_id,
         email: email || null,
         task_type: resolved_task_type,
         product: 'digital_resume',
-        model: anthropicConfig.model,
+        model: apiError.model || anthropicConfig.model,
         deployment_name: null,
         azure_request_id: null,
         usage: null,
@@ -176,12 +187,15 @@ export default async function handler(req, res) {
       console.error("Introduction failure logging error:", loggingError);
     }
 
-    return res.status(502).json({ 
-      status: apiError.status || 502,
+    const responseStatus = apiError.status >= 400 && apiError.status < 600 ? apiError.status : 502;
+    return res.status(responseStatus).json({ 
+      status: responseStatus,
       code: apiError.code || "unknown_code",
-      message: apiError.message,
-      details: apiError.error || null,
-      stackTrace: apiError.stack || null
+      message: apiError.publicMessage || apiError.message,
+      error: apiError.publicMessage || apiError.message,
     });
   }
+  };
 }
+
+export default createGenerateIntroductionHandler();

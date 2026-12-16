@@ -2,7 +2,13 @@ import { createClient } from "@supabase/supabase-js";
 import { logClaudeUsage } from "./utils/tokenLogger.js";
 import { createAnthropicMessage, getAnthropicConfig } from "./utils/anthropic.js";
 
-export default async function handler(req, res) {
+export function createResumeChatHandler({
+  createMessage = createAnthropicMessage,
+  getConfig = getAnthropicConfig,
+  logUsage = logClaudeUsage,
+  createSupabaseClient = createClient,
+} = {}) {
+  return async function handler(req, res) {
   // --- CORS headers ---
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
@@ -20,7 +26,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const anthropicConfig = getAnthropicConfig();
+    const anthropicConfig = getConfig();
     const maxTokens = process.env.ANTHROPIC_MAX_TOKENS ? parseInt(process.env.ANTHROPIC_MAX_TOKENS, 10) : 800;
 
     if (!anthropicConfig) {
@@ -51,7 +57,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Missing resumeText or question in request body" });
     }
 
-    console.log(`📥 resume-chat: ownerId=${ownerId || 'null'}, ownerEmail=${ownerEmailFromBody || 'null'}, recruiterMode=${!!recruiterMode}`);
+    console.log(`📥 resume-chat: ownerIdPresent=${Boolean(ownerId)}, ownerEmailPresent=${Boolean(ownerEmailFromBody)}, recruiterMode=${!!recruiterMode}`);
 
     // --- Resolve user_id and email for token logging ---
     // Primary: ownerId / ownerEmailFromBody sent by frontend
@@ -67,7 +73,7 @@ export default async function handler(req, res) {
           const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
           const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
           if (supabaseUrl && supabaseServiceKey) {
-            const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+            const supabaseAdmin = createSupabaseClient(supabaseUrl, supabaseServiceKey);
             const { data: { user } } = await supabaseAdmin.auth.getUser(token);
             if (user) {
               if (!user_id) user_id = user.id;
@@ -86,7 +92,7 @@ export default async function handler(req, res) {
         const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
         const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (supabaseUrl && supabaseServiceKey) {
-          const supabaseAdmin = createClient(supabaseUrl, supabaseServiceKey);
+          const supabaseAdmin = createSupabaseClient(supabaseUrl, supabaseServiceKey);
           const { data: crmUser } = await supabaseAdmin
             .from('digital_resume_by_crm')
             .select('user_id')
@@ -96,7 +102,7 @@ export default async function handler(req, res) {
             user_id = crmUser.user_id;
             console.log(`✅ resume-chat: Resolved user_id via email fallback: ${user_id}`);
           } else {
-            console.warn(`⚠️ resume-chat: No CRM record found for email="${email}". Token usage will NOT be logged.`);
+            console.warn("⚠️ resume-chat: No CRM record found for user. Token usage will NOT be logged.");
           }
         }
       } catch (lookupErr) {
@@ -198,7 +204,7 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
     let completionResponse;
 
     try {
-      completionResponse = await createAnthropicMessage({
+      completionResponse = await createMessage({
         system: systemMessage,
         messages: messagesForAnthropic,
         maxTokens,
@@ -209,7 +215,7 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
 
       // --- Log token usage to claude_token_usage (awaiting) ---
       try {
-        await logClaudeUsage({
+        await logUsage({
           lead_id: null,
           user_id,
           email: email || null,
@@ -239,13 +245,13 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
 
       // --- Log failure to claude_token_usage (awaiting) ---
       try {
-        await logClaudeUsage({
+        await logUsage({
           lead_id: null,
           user_id,
           email: email || null,
           task_type: 'resume_chat',
           product: 'digital_resume',
-          model: anthropicConfig.model,
+          model: apiError.model || anthropicConfig.model,
           deployment_name: null,
           azure_request_id: null,
           usage: null,
@@ -271,7 +277,9 @@ SUGGESTED_QUESTIONS: What is their education?|Do they know Python?|Years of expe
       status: 500,
       code: "internal_server_error",
       message: error.message,
-      stackTrace: error.stack
     });
   }
+  };
 }
+
+export default createResumeChatHandler();
