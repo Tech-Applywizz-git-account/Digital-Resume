@@ -31,6 +31,34 @@ const MODEL_UNAVAILABLE_ERROR_TYPES = new Set([
   "unsupported_model",
 ]);
 
+/**
+ * Per-model thinking configuration so text generation endpoints (teleprompter scripts
+ * and resume chat) do not burn their max_tokens budget on internal thinking blocks.
+ */
+export function getModelThinkingConfig(modelId) {
+  const normalized = String(modelId || "").trim().toLowerCase();
+  if (normalized.startsWith("claude-sonnet-5-5")) {
+    return { type: "between_tools" };
+  }
+  if (normalized.startsWith("claude-haiku-5-5")) {
+    return { type: "disabled" };
+  }
+  return null;
+}
+
+export function buildMessagesRequestPayload({ model, system, messages, maxTokens, thinking }) {
+  const payload = {
+    model,
+    system,
+    messages,
+    max_tokens: maxTokens,
+  };
+  if (thinking) {
+    payload.thinking = thinking;
+  }
+  return payload;
+}
+
 let modelCache = null;
 
 function defaultSleep(ms) {
@@ -156,7 +184,9 @@ export function classifyAnthropicHttpError(status, data) {
   const isModelNotFound404 =
     status === 404 && (errorType === "not_found_error" || lowerMessage.includes("model"));
   const isModelErrorType = MODEL_UNAVAILABLE_ERROR_TYPES.has(errorType);
+  const isThinkingConfigError = status === 400 && lowerMessage.includes("thinking");
   const isModelCompatibilityMessage =
+    !isThinkingConfigError &&
     (status === 400 || status === 404 || status === 410 || status === 422) &&
     lowerMessage.includes("model") &&
     MODEL_UNAVAILABLE_PATTERN.test(lowerMessage);
@@ -549,29 +579,60 @@ export async function createAnthropicMessage({
     attemptedModels.add(candidateModel);
 
     try {
-      const { data, headers } = await performFetchWithTransientRetries({
-        url: ANTHROPIC_MESSAGES_URL,
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": config.apiKey,
-          "anthropic-version": ANTHROPIC_VERSION,
-        },
-        body: JSON.stringify({
-          model: candidateModel,
-          system,
-          messages,
-          max_tokens: maxTokens,
-        }),
-        timeoutMs,
-        maxRetries,
-        retryBaseDelayMs,
-        fetchImpl,
-        sleepImpl,
-        logger,
-        contextLabel: "POST /v1/messages",
-        modelId: candidateModel,
-      });
+      const configuredThinking = getModelThinkingConfig(candidateModel);
+      const sendMessagesRequest = (thinkingOverride) =>
+        performFetchWithTransientRetries({
+          url: ANTHROPIC_MESSAGES_URL,
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": config.apiKey,
+            "anthropic-version": ANTHROPIC_VERSION,
+          },
+          body: JSON.stringify(
+            buildMessagesRequestPayload({
+              model: candidateModel,
+              system,
+              messages,
+              maxTokens,
+              thinking: thinkingOverride,
+            })
+          ),
+          timeoutMs,
+          maxRetries,
+          retryBaseDelayMs,
+          fetchImpl,
+          sleepImpl,
+          logger,
+          contextLabel: "POST /v1/messages",
+          modelId: candidateModel,
+        });
+
+      let responseResult;
+      try {
+        responseResult = await sendMessagesRequest(configuredThinking);
+      } catch (innerError) {
+        const msg = String(innerError?.message || "").toLowerCase();
+        const isThinkingParamError =
+          innerError?.status === 400 &&
+          !innerError?.fallbackEligible &&
+          msg.includes("thinking");
+
+        if (isThinkingParamError && configuredThinking) {
+          const fallbackThinking =
+            configuredThinking.type !== "between_tools" && msg.includes("between_tools")
+              ? { type: "between_tools" }
+              : null;
+          logger.warn(
+            `[ClaudeModelManager] Model "${candidateModel}" rejected thinking config; retrying without unsupported thinking setting.`
+          );
+          responseResult = await sendMessagesRequest(fallbackThinking);
+        } else {
+          throw innerError;
+        }
+      }
+
+      const { data, headers } = responseResult;
 
       const actualModel = data?.model || candidateModel;
       const fallbackUsed = candidateModel !== resolution.primaryModel;

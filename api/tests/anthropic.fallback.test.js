@@ -6,6 +6,7 @@ import {
   createAnthropicMessage,
   getAnthropicConfig,
   getAnthropicFallbackOrder,
+  getModelThinkingConfig,
   getPrimaryAnthropicModel,
 } from "../utils/anthropic.js";
 import { logClaudeUsage } from "../utils/tokenLogger.js";
@@ -212,6 +213,7 @@ test("Scenario 1: Primary Claude Sonnet 5.5 is available and selected", async ()
 
     assert.equal(calls.length, 2);
     assert.equal(calls[1].body.model, "claude-sonnet-5-5");
+    assert.deepEqual(calls[1].body.thinking, { type: "between_tools" });
     assert.equal(result.model, "claude-sonnet-5-5");
     assert.equal(result.fallbackUsed, false);
     assert.equal(result.text, "Primary response");
@@ -372,6 +374,53 @@ test("Scenario 3: Multiple preferred models unavailable -> selects claude-sonnet
     assert.deepEqual(secondRunModels, ["claude-haiku-5-5"]);
     assert.equal(result2.model, "claude-haiku-5-5");
     assert.equal(result2.fallbackUsed, true);
+
+    assert.deepEqual(getModelThinkingConfig("claude-sonnet-5-5"), { type: "between_tools" });
+    assert.deepEqual(getModelThinkingConfig("claude-haiku-5-5"), { type: "disabled" });
+    assert.equal(getModelThinkingConfig("claude-sonnet-5"), null);
+    assert.equal(getModelThinkingConfig("claude-sonnet-4-6"), null);
+  });
+});
+
+test("Thinking config 400 rejection retries cleanly on the same model without thinking field", async () => {
+  await withTestEnv({}, async () => {
+    const sentPayloads = [];
+    const result = await createAnthropicMessage({
+      system: "System",
+      messages: [{ role: "user", content: "Hi" }],
+      maxTokens: 800,
+      fetchImpl: async (url, init) => {
+        if (url.includes("/v1/models")) {
+          return createJsonResponse(200, {
+            data: [{ id: "claude-sonnet-5-5" }],
+            has_more: false,
+          });
+        }
+        const payload = JSON.parse(init.body);
+        sentPayloads.push(payload);
+        if (sentPayloads.length === 1) {
+          return createJsonResponse(400, {
+            type: "error",
+            error: {
+              type: "invalid_request_error",
+              message: '"thinking.type.between_tools" is not supported for this model.',
+            },
+          });
+        }
+        return createJsonResponse(200, {
+          model: "claude-sonnet-5-5",
+          content: [{ type: "text", text: "Recovered without thinking" }],
+          usage: { input_tokens: 40, output_tokens: 15 },
+        });
+      },
+      sleepImpl: async () => {},
+      logger: createSilentLogger(),
+    });
+
+    assert.equal(sentPayloads.length, 2);
+    assert.deepEqual(sentPayloads[0].thinking, { type: "between_tools" });
+    assert.equal(sentPayloads[1].thinking, undefined);
+    assert.equal(result.text, "Recovered without thinking");
   });
 });
 
