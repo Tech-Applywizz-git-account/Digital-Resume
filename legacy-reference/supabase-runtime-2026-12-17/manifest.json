@@ -1,0 +1,830 @@
+[
+  {
+    "source": ".github/workflows/sync-crm-users.yml",
+    "sha256_before_cleanup": "7b353a445a967b2b44e00a0af25a644fb08bb1db0f05fc01ed035dd1b1d7c0d7",
+    "reference": ".github/workflows/sync-crm-users.yml.reference",
+    "redacted": true
+  },
+  {
+    "source": "api/email-correction.js",
+    "sha256_before_cleanup": "bd7b886e550cffaecb12c4a301470b7786dc9f97a54789352e8ce876c008b251",
+    "reference": "api/email-correction.js.reference",
+    "redacted": false
+  },
+  {
+    "source": "api/generate-introduction.js",
+    "sha256_before_cleanup": "13c8811d057c5bec313874c2f4cda878d7c3d1995a75ad2667b1d49b4e847540",
+    "reference": "api/generate-introduction.js.reference",
+    "redacted": false
+  },
+  {
+    "source": "api/resume-chat.js",
+    "sha256_before_cleanup": "a2e47849e744ac5002f4dbe416018a84ef3353eebe9e141ce34d0ced79223c9d",
+    "reference": "api/resume-chat.js.reference",
+    "redacted": false
+  },
+  {
+    "source": "api/server.js",
+    "sha256_before_cleanup": "8078749199344d7c8adff373a987ac9a1832662b9f475463e96ae377064e1be2",
+    "reference": "api/server.js.reference",
+    "redacted": false
+  },
+  {
+    "source": "api/utils/tokenLogger.js",
+    "sha256_before_cleanup": "2d65eaaf746d75d389ebb87c2799e38a7b4876eb76e95d7fbe7eac2ce545b81d",
+    "reference": "api/utils/tokenLogger.js.reference",
+    "redacted": false
+  },
+  {
+    "source": "api/v1/resumes/[...path].js",
+    "sha256_before_cleanup": "382d2940e6394cd3536f720e2e6c31ab04365257c54d8724af1bf1f5362ace08",
+    "reference": "api/v1/resumes/[...path].js.reference",
+    "redacted": false
+  },
+  {
+    "source": "api/v1/subscription/me.js",
+    "sha256_before_cleanup": "c9dd0b701f134b25e177a7dbdcb8a85241854e50664411247f5e92f133b7dfc0",
+    "reference": "api/v1/subscription/me.js.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/config/authDatabase.ts",
+    "sha256_before_cleanup": "d9ba17ddb5a664a7cbce098b356c28a9571c071baa99419a09e2687175345b37",
+    "reference": "backend/src/config/authDatabase.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/config/authQueryContext.ts",
+    "sha256_before_cleanup": "044bdd60e007675fb697239f5f4f0a5b2f09ae46adbf13f3afeae837955a1fff",
+    "reference": "backend/src/config/authQueryContext.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/config/database.ts",
+    "sha256_before_cleanup": "f5151448f0c07cabd0935faddbf703ec471d498c12d4eb26a9911618424dbc39",
+    "reference": "backend/src/config/database.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/config/environment.ts",
+    "sha256_before_cleanup": "22520ee66623c66b6d5faff6538e4bdd71856a595bcd4c5fac5408a8c05f04ec",
+    "reference": "backend/src/config/environment.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/controllers/auth.controller.ts",
+    "sha256_before_cleanup": "7a7d67d0e66fd5fbd3b2fd4821e3fcc7036955ab2a5b1d78009faa61a4a7d421",
+    "reference": "backend/src/controllers/auth.controller.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/controllers/careerIdentity.controller.ts",
+    "sha256_before_cleanup": "03fde4b7f25fd1c6b8580aadb90e4fc416f6682af3cc5825fd41a629102ddbe4",
+    "reference": "backend/src/controllers/careerIdentity.controller.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/controllers/careerIdentityAdmin.controller.ts",
+    "sha256_before_cleanup": "a9ff46fa3ddc4a1e28d57c562148c8d54ae2f2ae6b86e952ac7ee70e137af2e9",
+    "reference": "backend/src/controllers/careerIdentityAdmin.controller.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/controllers/profile.controller.ts",
+    "sha256_before_cleanup": "4fb6b958ea9ff14f388dcef1f651581cabeb84ba663bff227ae1bb9bf3bd2aa4",
+    "reference": "backend/src/controllers/profile.controller.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/controllers/resume.controller.ts",
+    "sha256_before_cleanup": "fe401a2f973b7dd928df0f8260c8f5b48282d4ddfee3ebcdfa4506a3c471149d",
+    "reference": "backend/src/controllers/resume.controller.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/controllers/subscription.controller.ts",
+    "sha256_before_cleanup": "5c846ff60cbf072ad7a9f31217bacb8bca9dfe7d51422fd0915e121bf1bd853c",
+    "reference": "backend/src/controllers/subscription.controller.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/controllers/wallet.controller.ts",
+    "sha256_before_cleanup": "42da8b56e6a8563ab0c0fb068f1b5ce749672e70e2a7a7e023bcbe52866df528",
+    "reference": "backend/src/controllers/wallet.controller.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/middleware/authenticate.ts",
+    "sha256_before_cleanup": "91e20658e4ffc40646c046534c578681fc526b8e806b32f28a1d8c3a10966eab",
+    "reference": "backend/src/middleware/authenticate.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/admin.repository.ts",
+    "sha256_before_cleanup": "1b68d17e94f4b1203f70545699e51e08d6831cc54218197fe12df9795c4d4a17",
+    "reference": "backend/src/repositories/admin.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/auth.repository.ts",
+    "sha256_before_cleanup": "a4d285df9991579e9203a80b8a7f6e02c2961b0085d3154ed6f480c02f89d5a0",
+    "reference": "backend/src/repositories/auth.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/base.repository.ts",
+    "sha256_before_cleanup": "c91e50d442a544c84fa170d6443aa2ee04adec4056b5f29f308facd9e929ed74",
+    "reference": "backend/src/repositories/base.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/crmJobRequest.repository.ts",
+    "sha256_before_cleanup": "478760441c94348f9650d02455a7067f40ffcfc015b650eeade01505ff61d115",
+    "reference": "backend/src/repositories/crmJobRequest.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/crmResume.repository.ts",
+    "sha256_before_cleanup": "58af8763e5884eaecc57cabe8ba77c258163f84acba71237c3d5dc2b979e3238",
+    "reference": "backend/src/repositories/crmResume.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/crmUser.repository.ts",
+    "sha256_before_cleanup": "a870b66f7aff0674188560137e8dd0eea810ab96e5408761dfacb457654d2b75",
+    "reference": "backend/src/repositories/crmUser.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/dashboardStats.repository.ts",
+    "sha256_before_cleanup": "ad14b5091d6539cc76cc6ba24ba49224dbd1871ff7dbf798c4d7e4dca99de246",
+    "reference": "backend/src/repositories/dashboardStats.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/jobRequest.repository.ts",
+    "sha256_before_cleanup": "c615ec7a626f525df5f8f6b70f573903940947bb0f58dff89dbb4e208ded61c6",
+    "reference": "backend/src/repositories/jobRequest.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/otp.repository.ts",
+    "sha256_before_cleanup": "56d9243a165fb25da0ddeb22651560eac305a5b280ea2449e3b5de6a37008a8a",
+    "reference": "backend/src/repositories/otp.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/ownerAccess.ts",
+    "sha256_before_cleanup": "ff23a68ec72af16d149ce7071b564d4c69e2df36ca5e059dbd625963ed1e9abc",
+    "reference": "backend/src/repositories/ownerAccess.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/payment.repository.ts",
+    "sha256_before_cleanup": "1c6a07dd9381c2fac34064262a8a23ba8173bca2a20206b4ac8d0bf18d03374b",
+    "reference": "backend/src/repositories/payment.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/portfolio.repository.ts",
+    "sha256_before_cleanup": "31a78eabc4a6b8d4585dda04d317e2979579b8474b5915551a059b21fb9d43cd",
+    "reference": "backend/src/repositories/portfolio.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/profile.repository.ts",
+    "sha256_before_cleanup": "c4e2afcc5d4d61db5f18542439ece8a353a6589ab9533814dbc8d43450fd8ea3",
+    "reference": "backend/src/repositories/profile.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/recording.repository.ts",
+    "sha256_before_cleanup": "c36ff4fc937a5ed09fda3109df7fb27e63988aa24f0a9dcf652e2baf3e478c27",
+    "reference": "backend/src/repositories/recording.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/theme.repository.ts",
+    "sha256_before_cleanup": "162bff0ac875514783ff828aa7c5e347794807c95b84828dd6e9c85887602014",
+    "reference": "backend/src/repositories/theme.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/usageLog.repository.ts",
+    "sha256_before_cleanup": "bdd0d2d785e1564e244ebc1ac6630a09dad90b6ae3bf86b6c733b6b1c11d7602",
+    "reference": "backend/src/repositories/usageLog.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/repositories/user.repository.ts",
+    "sha256_before_cleanup": "44785ed6956ad3a7f50353a0028dbf60cd558c3e341ed45514ff88dede8da981",
+    "reference": "backend/src/repositories/user.repository.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/admin.routes.ts",
+    "sha256_before_cleanup": "3c1513f8bc24a2500cf1b7004a1b459ad6d8cfde2f99a27f511068908610d39f",
+    "reference": "backend/src/routes/v1/admin.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/assets.routes.ts",
+    "sha256_before_cleanup": "da125b9cc3ef56d1be05e88ac677410e3bfebb37a93915581487d3f6fde31f87",
+    "reference": "backend/src/routes/v1/assets.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/auth.routes.ts",
+    "sha256_before_cleanup": "b5c68698c629f1f57d52df84dca32d6b46501d58f1dff11c80f21b518b12a846",
+    "reference": "backend/src/routes/v1/auth.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/careerIdentity.routes.ts",
+    "sha256_before_cleanup": "3ac4871977582700fcafe8ed5dd72e43182b52dd67adb18cf5fe74d178ae6928",
+    "reference": "backend/src/routes/v1/careerIdentity.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customAdminAccounts.routes.ts",
+    "sha256_before_cleanup": "084e7defb39900cc0eea5139036ae04b44352375c60605abcbbced6e2b29412d",
+    "reference": "backend/src/routes/v1/customAdminAccounts.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customAdminData.routes.ts",
+    "sha256_before_cleanup": "33107f8b07167116ac7ce4e8dad3bbdcc7ec1599e7df026c0d3c91821e95dc25",
+    "reference": "backend/src/routes/v1/customAdminData.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customAuth.routes.ts",
+    "sha256_before_cleanup": "320f55ff578c5f93e558f0bd4c04f108b6c5015c59c8a2674dd0975a7121d7a3",
+    "reference": "backend/src/routes/v1/customAuth.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customBilling.routes.ts",
+    "sha256_before_cleanup": "f44a1f15b2b542e5e195d45af3bac0516f52c82c523784722f8a9824d11c2bec",
+    "reference": "backend/src/routes/v1/customBilling.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customCareerIdentityOwner.routes.ts",
+    "sha256_before_cleanup": "2e24589b3f3bcb91914a8ae89a4890a28ca217fd31f9f32c4c5f4e2feda2c415",
+    "reference": "backend/src/routes/v1/customCareerIdentityOwner.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customCareerIdentityProfile.routes.ts",
+    "sha256_before_cleanup": "3d88f4efa2a4366b7be5a3597e81d80722958c9441c71a26812695dc14991433",
+    "reference": "backend/src/routes/v1/customCareerIdentityProfile.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customCustomers.routes.ts",
+    "sha256_before_cleanup": "b4b177234653f39ce2396513fb385cff576c4519cca76481122a3077aa07ec70",
+    "reference": "backend/src/routes/v1/customCustomers.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customDirectory.routes.ts",
+    "sha256_before_cleanup": "8fec2098129c908fc181a8942173b9414d0bd1596909eb2f38f6c51338196cc6",
+    "reference": "backend/src/routes/v1/customDirectory.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customIntroduction.routes.ts",
+    "sha256_before_cleanup": "e2f14e8aa1f1b00595f730c7c76a22fd8300cb6afe591a0a2fc61094446dda84",
+    "reference": "backend/src/routes/v1/customIntroduction.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customOwner.routes.ts",
+    "sha256_before_cleanup": "d01196f83d352ae21b1744a7876294e4698741af89832e7b7c422df09edee262",
+    "reference": "backend/src/routes/v1/customOwner.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customRecordings.routes.ts",
+    "sha256_before_cleanup": "e5b5163ecf8a2f78424ac97e1c69307f10e86722252efdeb2aa1066be9de1fa1",
+    "reference": "backend/src/routes/v1/customRecordings.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/customResumeWrites.routes.ts",
+    "sha256_before_cleanup": "7cdcb0be1dd6d4b9c78968a6011c25a1e4343e631e05a492fb96e621e7981c68",
+    "reference": "backend/src/routes/v1/customResumeWrites.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/emailCorrection.routes.ts",
+    "sha256_before_cleanup": "cf67f3fcfa98bbd0c52a8d6bbed43a9b1c91bade85d5a104b5179a8544244186",
+    "reference": "backend/src/routes/v1/emailCorrection.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/index.ts",
+    "sha256_before_cleanup": "abbcd392e361fe48aaaac85da31bb776b3fda8087d2e263412333212cc96726d",
+    "reference": "backend/src/routes/v1/index.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/profile.routes.ts",
+    "sha256_before_cleanup": "3daa4491b3765a65dc5a824b4cd5b26a45c5785a60d9a4fd8c44269197cd1f49",
+    "reference": "backend/src/routes/v1/profile.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/publicChat.routes.ts",
+    "sha256_before_cleanup": "89da541952bfc786e31ae131cd5fa38b121d2aef86e56263bb92179ed50ec3b3",
+    "reference": "backend/src/routes/v1/publicChat.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/publicResume.routes.ts",
+    "sha256_before_cleanup": "0f05db7a30bda21e158252cf634ce5e4c2b2eb2a896e8bdb2902e35a0b984057",
+    "reference": "backend/src/routes/v1/publicResume.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/publicTracking.routes.ts",
+    "sha256_before_cleanup": "9f0747937ee51370e369e795ce9acee7a750efd76335e46a5296dbf4351c7815",
+    "reference": "backend/src/routes/v1/publicTracking.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/resumes.routes.ts",
+    "sha256_before_cleanup": "e7c56e14f01829e35114ae490fcbce520f3ed6e06587d2a6ffd53ce97820c80a",
+    "reference": "backend/src/routes/v1/resumes.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/sqlWallet.routes.ts",
+    "sha256_before_cleanup": "81dd04c6b618d04f67147a72211351986cdcb30b726a41d05ce9cd7b2aab0f9b",
+    "reference": "backend/src/routes/v1/sqlWallet.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/subscription.routes.ts",
+    "sha256_before_cleanup": "0ec26b5a76e7261341e823a168aa12e96cf79eab6c1cfa61e39e4648191ddeda",
+    "reference": "backend/src/routes/v1/subscription.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/routes/v1/wallet.routes.ts",
+    "sha256_before_cleanup": "149aefd7bfeb4f0ce896c35343e122444fa96b317a3f5574b0939c51ccb56d6a",
+    "reference": "backend/src/routes/v1/wallet.routes.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/admin/businessOverview.service.ts",
+    "sha256_before_cleanup": "3369686975919d9c156216fe13c6c0eb98e165c6094017ff760a97c6ac28e2ba",
+    "reference": "backend/src/services/admin/businessOverview.service.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/analytics/tracking.service.ts",
+    "sha256_before_cleanup": "e6a9700e87789fc437021ecaa898817b3a62fbbafbe8486c01c93bca213a0acc",
+    "reference": "backend/src/services/analytics/tracking.service.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/auth/auth.service.ts",
+    "sha256_before_cleanup": "f1f76c515d40b48d5583e9b6c3654173cbddce8a001d543bbbe52a983c90ec1f",
+    "reference": "backend/src/services/auth/auth.service.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/careerIdentity/careerIdentity.service.ts",
+    "sha256_before_cleanup": "d0dd0d6709ed1280e23e4792c4435cc1ae4f14ab81a499ce71c7dde2d864bd1a",
+    "reference": "backend/src/services/careerIdentity/careerIdentity.service.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/careerIdentity/submissions.service.ts",
+    "sha256_before_cleanup": "f12eb98b45afcd38d7430eb2dbd45ea18aca7f03a69ecc5297a168129ffdc426",
+    "reference": "backend/src/services/careerIdentity/submissions.service.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/profile/profile.service.ts",
+    "sha256_before_cleanup": "0b7f69141c89f6e5b8b6439eb407516bdfbe1992945ae05200ff17cef658932e",
+    "reference": "backend/src/services/profile/profile.service.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/resume/resume.service.ts",
+    "sha256_before_cleanup": "8a3fbfaaf1e9c0f69cfd4076c1cc6c7fa8b6c9eb00605afb4a40defba12647bc",
+    "reference": "backend/src/services/resume/resume.service.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/subscription/subscription.service.ts",
+    "sha256_before_cleanup": "d627b04c4066eb1a87064bce3bfd3d7c4ab0b4787984324d2c9fa194ca67b84c",
+    "reference": "backend/src/services/subscription/subscription.service.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/wallet/wallet.service.ts",
+    "sha256_before_cleanup": "aee82ed5eaf43a7dde6ba815cd5ac370d82fe10461ff3d77a15bf2220ea4696a",
+    "reference": "backend/src/services/wallet/wallet.service.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/src/services/wallet/walletProfile.ts",
+    "sha256_before_cleanup": "e9105cdb85df9650b1f688ccb26893bf25f4ca53ab2443ab2b6a8b64ce21d17e",
+    "reference": "backend/src/services/wallet/walletProfile.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/tests/adminAccounts.test.ts",
+    "sha256_before_cleanup": "a8533d7a68da608fdfd2347e2821146aaa81136d723b09955c381a9eddc02611",
+    "reference": "backend/tests/adminAccounts.test.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/tests/authBridge.test.ts",
+    "sha256_before_cleanup": "51fb22715ea4109b65fa8456422d563eafd17247a2d9744d1c1431c7ee06a6a6",
+    "reference": "backend/tests/authBridge.test.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/tests/businessOverview.test.ts",
+    "sha256_before_cleanup": "143f3c51828204d2ef85b38b2c7355b6a66968c9b8576280d3cd32b0d4116a49",
+    "reference": "backend/tests/businessOverview.test.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/tests/careerIdentity.service.test.ts",
+    "sha256_before_cleanup": "7885920c5f55a3e6c530af30adac679404ec6a19247b166dc80649f4c0ce2c66",
+    "reference": "backend/tests/careerIdentity.service.test.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/tests/careerIdentitySubmissions.test.ts",
+    "sha256_before_cleanup": "cba8d36954162618a305d7de161d26a7ef22c7ba926ce7e647b299f2e39acc7e",
+    "reference": "backend/tests/careerIdentitySubmissions.test.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/tests/frontendSupabaseBoundary.test.ts",
+    "sha256_before_cleanup": "b9764244d63be52b123c4b1b2c9104639ed2b518d71284c1fd48a65830f60726",
+    "reference": "backend/tests/frontendSupabaseBoundary.test.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/tests/legacyServerlessAuth.test.ts",
+    "sha256_before_cleanup": "a964ff51610a5dc9835976b8306a36c72c6021b82163a1114b3dc56807098f39",
+    "reference": "backend/tests/legacyServerlessAuth.test.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/tests/resume.service.test.ts",
+    "sha256_before_cleanup": "2c1ca705696a245acbe9f6ab65d44108cc00055ef828008ae8ef7224d7b7bfde",
+    "reference": "backend/tests/resume.service.test.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "backend/tests/trackingClient.test.ts",
+    "sha256_before_cleanup": "ea87447d0a1bcbff7841f2abc0ac34eeadbbf4a89933f14b6c6d2c40bd54077e",
+    "reference": "backend/tests/trackingClient.test.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "lib/supabaseAuth.js",
+    "sha256_before_cleanup": "1533ab2a70040dbe9419416a85fc0bc2c3020ee229c3085176454c423c1db0d1",
+    "reference": "lib/supabaseAuth.js.reference",
+    "redacted": false
+  },
+  {
+    "source": "scripts/add-manual-users.ts",
+    "sha256_before_cleanup": "ffe5f90f2fb5ba8013af8c1380c8c3c3a122d4e08fe5d433d71d2945df76722b",
+    "reference": "scripts/add-manual-users.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "scripts/check-counts.ts",
+    "sha256_before_cleanup": "0867f1478db54aa54c56b20dff4937491c2d878376c3f64823c47e1dc23f49ef",
+    "reference": "scripts/check-counts.ts.reference",
+    "redacted": true
+  },
+  {
+    "source": "scripts/check-crm-admins.ts",
+    "sha256_before_cleanup": "6747d709da022e2890da9f8f00a26f14f988fdca3d4ec8b8d354c49d145be566",
+    "reference": "scripts/check-crm-admins.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "scripts/check-user-sync-status.ts",
+    "sha256_before_cleanup": "cef30441b9dbc74101fde8bd83c70bc6cd62961ac88ae7221c7d1d46a65c4e2d",
+    "reference": "scripts/check-user-sync-status.ts.reference",
+    "redacted": true
+  },
+  {
+    "source": "scripts/create-users-fresh.ts",
+    "sha256_before_cleanup": "d05e3cd01c6c36fd8fc8f9c2592033695bbe8b6ac521d865dad5a7e5d20f00a4",
+    "reference": "scripts/create-users-fresh.ts.reference",
+    "redacted": true
+  },
+  {
+    "source": "scripts/find-auth-users.ts",
+    "sha256_before_cleanup": "dcc40ef1fef4eeaff9ed7695483faa89da1bb8ed518acbf486f54e9d7f961d0d",
+    "reference": "scripts/find-auth-users.ts.reference",
+    "redacted": true
+  },
+  {
+    "source": "scripts/fix-orphaned-profiles.ts",
+    "sha256_before_cleanup": "942f29c97eafa26954ed92d3b89ea256dacac2d12f6d3d3283b1825cfbfc937a",
+    "reference": "scripts/fix-orphaned-profiles.ts.reference",
+    "redacted": true
+  },
+  {
+    "source": "scripts/inspect-portfolio.mjs",
+    "sha256_before_cleanup": "94f1b2f790f316edf75c56323123b8191f8de221cb877582fd70b48d75b1b437",
+    "reference": "scripts/inspect-portfolio.mjs.reference",
+    "redacted": true
+  },
+  {
+    "source": "scripts/setup-admin.ts",
+    "sha256_before_cleanup": "63cb5fff56bd701353665a61434fa1c2a78a9cad12bad387f01fddeac09fa856",
+    "reference": "scripts/setup-admin.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/components/AnalyticsPanel.tsx",
+    "sha256_before_cleanup": "a8e57d85a9cf8a14d80b43c04cf25032978aba85619e0fb7ed9d985e8b894bee",
+    "reference": "src/components/AnalyticsPanel.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/components/ResumeChatPanel.tsx",
+    "sha256_before_cleanup": "bf7d66c8e6807bc9473ec62c2c1a5511c2bd831c001b91f93456508b08bb2723",
+    "reference": "src/components/ResumeChatPanel.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/components/SignInRoute.tsx",
+    "sha256_before_cleanup": "e99bb7720d90b23be35d6bee63fbebaabaa02eb81e104460502142d771c04294",
+    "reference": "src/components/SignInRoute.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/contexts/AuthContext.tsx",
+    "sha256_before_cleanup": "cac9f297ead4519cca92732c33d4056a4682ebec268f7f59b9b8a70d5c8c0636",
+    "reference": "src/contexts/AuthContext.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/admin/BusinessOverview.tsx",
+    "sha256_before_cleanup": "a95ec6f186f14845832d8a74c26d49baeddfa40f20177138007eb5c31e76bb0d",
+    "reference": "src/features/admin/BusinessOverview.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/admin/adminApi.ts",
+    "sha256_before_cleanup": "76c38bf75959287c7a7f651a7a783124e5f4b449274a09f42d013b4049246893",
+    "reference": "src/features/admin/adminApi.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/career-identity/admin/CareerIdentityAdminEditor.tsx",
+    "sha256_before_cleanup": "92ff9847ab579b12d27da020e1083abdd6c775cdbca38d0291980b6b0e5b969e",
+    "reference": "src/features/career-identity/admin/CareerIdentityAdminEditor.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/career-identity/admin/CareerIdentityAdminRequestDetail.tsx",
+    "sha256_before_cleanup": "70c38ef0055ab7077a923b24ee25ff48bf68e32a224fe315b64bcc08b0fa7a40",
+    "reference": "src/features/career-identity/admin/CareerIdentityAdminRequestDetail.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/career-identity/admin/CareerIdentityAdminSection.tsx",
+    "sha256_before_cleanup": "055a6cbb72faf761213ff2677b30c9c9015e3d3ea2511e3db653c736a87f68c7",
+    "reference": "src/features/career-identity/admin/CareerIdentityAdminSection.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/career-identity/pages/CareerIdentityDashboard.tsx",
+    "sha256_before_cleanup": "282fef65e6b183f59d20176396078edbe9eae3983042d8ee56c0cd9575997e36",
+    "reference": "src/features/career-identity/pages/CareerIdentityDashboard.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/career-identity/pages/CareerIdentityPage.tsx",
+    "sha256_before_cleanup": "2c11f6374b9443041c7f2683d825ce2bc635f53e6481fdffaf1b9fd87d55255e",
+    "reference": "src/features/career-identity/pages/CareerIdentityPage.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/career-identity/services/careerIdentityService.ts",
+    "sha256_before_cleanup": "34d777276eb92e016d7f0ea1fca21845de18de1e7852d1cca97e8f40a1a927de",
+    "reference": "src/features/career-identity/services/careerIdentityService.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/resume-dashboard/components/ResumeManagementConsole.tsx",
+    "sha256_before_cleanup": "ed52d239991b71e380a2124e5217a51236446242241f1b67359d630796f6080f",
+    "reference": "src/features/resume-dashboard/components/ResumeManagementConsole.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/resume-dashboard/components/ResumeWorkspace.tsx",
+    "sha256_before_cleanup": "e9b7328369816b7b0b91eebcb8297f1ea3cdb353e51f701d0606df137668a47e",
+    "reference": "src/features/resume-dashboard/components/ResumeWorkspace.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/subscription/hooks/useSubscriptionTier.ts",
+    "sha256_before_cleanup": "dc4483d72aaf0a6ba0573ed7b5d11b55a1ac4290ea6ead5b57c9c97727b266e2",
+    "reference": "src/features/subscription/hooks/useSubscriptionTier.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/subscription/services/adminTierService.ts",
+    "sha256_before_cleanup": "387054ea678a6b604803dc82f775219d666341424d2853f059abff4c23eb5966",
+    "reference": "src/features/subscription/services/adminTierService.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/features/subscription/services/subscriptionService.ts",
+    "sha256_before_cleanup": "803b856b7b4102daae160f822d70452fc4199c89f20ab10bbf0f0fe1355a4949",
+    "reference": "src/features/subscription/services/subscriptionService.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/integrations/supabase/client.ts",
+    "sha256_before_cleanup": "0e5413184147347533660ff0f6388d4f368eb5f82ff760bbb78eb29bc276a857",
+    "reference": "src/integrations/supabase/client.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/AdminSync.tsx",
+    "sha256_before_cleanup": "532d8beeec11e19fbd72d99dd06b079516543191634dbc2428eb47949b172f90",
+    "reference": "src/pages/AdminSync.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/Auth.tsx",
+    "sha256_before_cleanup": "03a484e04a9b27f8357df6e0e20bdafc695f5f08281b23add135683daa45def5",
+    "reference": "src/pages/Auth.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/Billing.tsx",
+    "sha256_before_cleanup": "502b92599ca70b7c297c0a55eaa43ee1952e5059ae943dc3cd4b0c47810ea6a9",
+    "reference": "src/pages/Billing.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/ChatPage.tsx",
+    "sha256_before_cleanup": "ab320c9e10ff51277001fef6104ae6efa0b37b6f7fa1e4ed6854686b8f270e50",
+    "reference": "src/pages/ChatPage.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/Dashboard.tsx",
+    "sha256_before_cleanup": "c1a9fb4070779ab2987796755626e57dd0619c1ee66a01dac8bd562680555f35",
+    "reference": "src/pages/Dashboard.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/DigitalResumeLogin.tsx",
+    "sha256_before_cleanup": "14da74b26c9849131229cdea3abeff974c144dcf83a98937f5f0e7bbd755adb9",
+    "reference": "src/pages/DigitalResumeLogin.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/EmailCorrection.tsx",
+    "sha256_before_cleanup": "0c0cc1315607da4b8787c267d00676a1801951efc7fe10ec903f14fb095fc1f4",
+    "reference": "src/pages/EmailCorrection.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/FinalResult.tsx",
+    "sha256_before_cleanup": "cf239826b0b9f387f3ce78fad40708a1a0e19299dda02f7be39401fd72b33cf9",
+    "reference": "src/pages/FinalResult.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/HrEmailDetails.tsx",
+    "sha256_before_cleanup": "c4a0cb4d2ba45b62bc22efe7abdd830fdcbcd13c452a9f6e5b3f19b8b123b9f4",
+    "reference": "src/pages/HrEmailDetails.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/Password.tsx",
+    "sha256_before_cleanup": "27a1eaa7a23f022847e8ddd610346b5fe3a25951dc614187df1d4e86b168da48",
+    "reference": "src/pages/Password.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/Profile.tsx",
+    "sha256_before_cleanup": "dba450fdfa079041e675c58f408bddf0829a9775992fcb605744832e358a4784",
+    "reference": "src/pages/Profile.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/Record.tsx",
+    "sha256_before_cleanup": "801209b7e40644d564dcaec085886b8e647cb7f0e73f39256dd8d5e18f6613ac",
+    "reference": "src/pages/Record.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/ResumeAnalytics.tsx",
+    "sha256_before_cleanup": "9603e58360501b4aef5c16c2d678e8adf04b4cba2ef61eb11907d898abd99a44",
+    "reference": "src/pages/ResumeAnalytics.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/SignupPage.tsx",
+    "sha256_before_cleanup": "7c5c126097ee5adacf79a8d4193566574a230bae56afe02182528ca1fd16085f",
+    "reference": "src/pages/SignupPage.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/Step1.tsx",
+    "sha256_before_cleanup": "1445eed46cfad545690b53da73493d2ca015fcab4be7aa85793845918fcb854b",
+    "reference": "src/pages/Step1.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/Step2.tsx",
+    "sha256_before_cleanup": "e2950bf939b1300d07a3475916f69c6a2cf949b6769cf3c5580da61f788b8f2e",
+    "reference": "src/pages/Step2.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/hr_email.tsx",
+    "sha256_before_cleanup": "3b3a6bdce73603be0f974dc64e804235318a366d3bcca35c39cf59f5570e4bd2",
+    "reference": "src/pages/hr_email.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/landing.tsx",
+    "sha256_before_cleanup": "e307485a1668ad4d86f20eade474fca0f196af7432e147b715302211dd8f43b1",
+    "reference": "src/pages/landing.tsx.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/services/appAuth.ts",
+    "sha256_before_cleanup": "8ee4dea696ff5d792669b4a856700fdf31b7f22321298094d95a589aab07282e",
+    "reference": "src/services/appAuth.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/services/signInDestination.ts",
+    "sha256_before_cleanup": "e8c1046fb38ac85d2df1c4e84bbc008d26efc382e22b7d935e499a360590cbb9",
+    "reference": "src/services/signInDestination.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/types/analytics.ts",
+    "sha256_before_cleanup": "43679bcc6dfac031d52e7abf1ed7fa222c71ed55ee75bffb1bfa729fc7e7f7d8",
+    "reference": "src/types/analytics.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/utils/aiHelpers.ts",
+    "sha256_before_cleanup": "dbed069997b5375bcf1e0d7acc548c31990587420af9fa786448d59c683aea09",
+    "reference": "src/utils/aiHelpers.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/utils/crmHelpers.ts",
+    "sha256_before_cleanup": "ae135132b44ce772d914cccb6e4ea752f5ce865720a615975a10aca456a42149",
+    "reference": "src/utils/crmHelpers.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/utils/recordingHelpers.ts",
+    "sha256_before_cleanup": "12955a5ee754f2e48025a6d413cea215cfdecf3e8ec10fdbf1e0a8256d9061dc",
+    "reference": "src/utils/recordingHelpers.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/utils/tracking.ts",
+    "sha256_before_cleanup": "f3c66c8944cdd33e0765c21d260e633f58aafbcdd7876ba74f1c70e5df8280b8",
+    "reference": "src/utils/tracking.ts.reference",
+    "redacted": false
+  },
+  {
+    "source": "api/send-otp.js",
+    "sha256_before_cleanup": "570cf993d41155ef1c27e69b6ccba0dec50f094ef6a0bb1107b34661954d8d48",
+    "reference": "api/send-otp.js.reference",
+    "redacted": false
+  },
+  {
+    "source": "api/send-credentials.js",
+    "sha256_before_cleanup": "e4da539bd1d7c234baf0258baf304b8117e0039941191289022ac8a997772b03",
+    "reference": "api/send-credentials.js.reference",
+    "redacted": false
+  },
+  {
+    "source": "src/pages/FinalResult.tsx.tmp",
+    "sha256_before_cleanup": "0c7de4ace7e422cbc8980d82de6e08c358789d96ca1344ed6d79e21db7e8d74c",
+    "reference": "src/pages/FinalResult.tsx.tmp.reference",
+    "redacted": false
+  }
+]

@@ -1,13 +1,2 @@
-import { Router } from 'express';
-import { authController } from '../../controllers/auth.controller.js';
-import { authenticate } from '../../middleware/authenticate.js';
-import { validateBody } from '../../middleware/validate.js';
-import { resolveEmailSchema } from '../../validation/schemas/auth.schema.js';
-
-const router = Router();
-
-router.post('/resolve-email', validateBody(resolveEmailSchema), authController.resolveEmail);
-
-router.get('/me', authenticate, authController.me);
-
-export { router as authRouter };
+import {Router} from 'express';import {createCustomAuthRouter} from './customAuth.routes.js';import {getCustomAuthService,customAuthHttpOptions} from '../../services/auth/authRuntime.js';import {authenticate} from '../../middleware/authenticate.js';
+const router=Router();router.use(createCustomAuthRouter(getCustomAuthService,customAuthHttpOptions()));router.get('/me',authenticate,(req,res)=>res.json({success:true,data:req.user}));export {router as authRouter};

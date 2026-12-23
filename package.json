@@ -14,7 +14,6 @@
     "@mediapipe/tasks-vision": "^1.1.0",
     "@paypal/react-paypal-js": "^8.9.2",
     "@pdf-lib/fontkit": "^1.1.1",
-    "@supabase/supabase-js": "^2.76.1",
     "@vercel/node": "^2.10.3",
     "axios": "^1.12.2",
     "cors": "^2.8.6",

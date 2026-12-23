@@ -1,0 +1,9 @@
+import {readFileSync,readdirSync,existsSync} from 'node:fs';import {fileURLToPath} from 'node:url';import {join} from 'node:path';import ts from 'typescript';import {expect,it} from 'vitest';
+const root=fileURLToPath(new URL('../../',import.meta.url));
+function files(dir:string):string[]{if(!existsSync(dir))return [];return readdirSync(dir,{withFileTypes:true}).flatMap(item=>item.isDirectory()?files(join(dir,item.name)):/\.(?:ts|tsx|js|mjs|mts)$/.test(item.name)?[join(dir,item.name)]:[]);}
+it('keeps Supabase SDK imports and direct edge invocations outside active application sources',()=>{
+ const violations:string[]=[];for(const folder of ['src','backend/src','api','lib','scripts'])for(const file of files(join(root,folder))){const tree=ts.createSourceFile(file,readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,file.endsWith('.tsx')?ts.ScriptKind.TSX:file.endsWith('.js')?ts.ScriptKind.JS:ts.ScriptKind.TS);function visit(node:ts.Node){if(ts.isStringLiteral(node)&&(node.text.startsWith('@supabase/')||node.text.includes('/functions/v1/')))violations.push(file.slice(root.length)+': '+node.text.replace(/https?:\/\/[^/]+/,'<host>'));ts.forEachChild(node,visit);}visit(tree);}expect(violations).toEqual([]);
+});
+it('does not install Supabase SDK in either application package',()=>{for(const file of ['package.json','backend/package.json']){const json=JSON.parse(readFileSync(join(root,file),'utf8'));expect({...json.dependencies,...json.devDependencies}['@supabase/supabase-js']).toBeUndefined();}});
+
+it('does not retain Supabase packages transitively in either lockfile',()=>{for(const file of ['package-lock.json','backend/package-lock.json']){const json=JSON.parse(readFileSync(join(root,file),'utf8'));expect(Object.keys(json.packages??{}).filter(name=>name.includes('node_modules/@supabase/'))).toEqual([]);}});

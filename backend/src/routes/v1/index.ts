@@ -1,19 +1,73 @@
+import {createPdfDownloadRouter} from './pdfDownload.routes.js';
+import {createAssetRouter} from './assets.routes.js';
+import {storageService} from '../../services/storage/storage.service.js';
+import {createPublicTrackingRouter} from './publicTracking.routes.js';
+import {getPublicTrackingService} from '../../services/analytics/publicTrackingRuntime.js';
+import {SqlWalletProfileService} from '../../services/wallet/sqlWalletProfile.service.js';
+import {createSqlWalletRouter} from './sqlWallet.routes.js';
+import {createEmailCorrectionRouter} from './emailCorrection.routes.js';
+import {getEmailCorrectionService} from '../../services/auth/emailCorrectionRuntime.js';
+import {PublicSchedulingService} from '../../services/careerIdentity/publicScheduling.service.js';
+import {createCustomCareerIdentityAdminRouter} from '../../services/careerIdentity/customAdmin.routes.js';
+import {getCustomCareerIdentityAdminService} from '../../services/careerIdentity/customAdminRuntime.js';
+import {createPublicCareerIdentityRouter,createCustomCareerIdentityProfileRouter} from './customCareerIdentityProfile.routes.js';
+import {getCustomCareerIdentityProfileService} from '../../services/careerIdentity/customProfileRuntime.js';
+import {createCustomDirectoryRouter} from './customDirectory.routes.js';
+import {OwnerDirectoryService} from '../../services/profile/ownerDirectory.service.js';
+import {createPublicChatRouter} from './publicChat.routes.js';
+import {getPublicChatService} from '../../services/ai/publicChatRuntime.js';
+import {createCustomAdminDataRouter} from './customAdminData.routes.js';
+import {getAdminDataService} from '../../services/admin/adminDataRuntime.js';
+import {createCustomBillingRouter} from './customBilling.routes.js';
+import {OwnerBillingService} from '../../services/profile/ownerBilling.service.js';
+import {createCustomCareerIdentityOwnerRouter} from './customCareerIdentityOwner.routes.js';
+import {getCustomCareerIdentityOwnerService} from '../../services/careerIdentity/customOwnerRuntime.js';
+import {getCustomAuthDatabase} from '../../services/auth/authRuntime.js';
+import {createPublicResumeRouter} from './publicResume.routes.js';
+import {getPublicResumeService} from '../../services/resume/publicResumeRuntime.js';
+import {createCustomIntroductionRouter} from './customIntroduction.routes.js';
+import {getIntroductionService} from '../../services/ai/introductionRuntime.js';
+import {createCustomRecordingsRouter} from './customRecordings.routes.js';
+import {getRecordingWriteService} from '../../services/recording/recordingWriteRuntime.js';
+import { createCustomWorkspaceRouter } from './customOwner.routes.js';
+import { getOwnerWorkspaceService } from '../../services/profile/ownerWorkspaceRuntime.js';
+import { createCustomCustomersRouter } from './customCustomers.routes.js';
+import { getAdminCustomersService } from '../../services/admin/adminCustomersRuntime.js';
+import { getCustomAuthService,customAuthHttpOptions } from '../../services/auth/authRuntime.js';
 import { Router } from 'express';
 import { authRouter } from './auth.routes.js';
 import { resumesRouter } from './resumes.routes.js';
 import profileRouter from './profile.routes.js';
-import { walletRouter } from './wallet.routes.js';
 import { subscriptionRouter } from './subscription.routes.js';
-import careerIdentityRouter from './careerIdentity.routes.js';
 import { adminRouter } from './admin.routes.js';
 
 const v1Router = Router();
 
 v1Router.use('/auth', authRouter);
+v1Router.use('/public/pdf',createPdfDownloadRouter());
+v1Router.use('/assets',createAssetRouter(()=>storageService));
+v1Router.use('/email-correction',createEmailCorrectionRouter(getEmailCorrectionService,customAuthHttpOptions()));
+v1Router.use('/introductions',createCustomIntroductionRouter(getIntroductionService,getCustomAuthService,customAuthHttpOptions()));
 v1Router.use('/resumes', resumesRouter);
+v1Router.use('/public/tracking',createPublicTrackingRouter(getPublicTrackingService,customAuthHttpOptions().origins));
+v1Router.use('/public/resumes',createPublicResumeRouter(getPublicResumeService));
+v1Router.use('/public/resume-chat',createPublicChatRouter(getPublicChatService));
+v1Router.use('/recordings',createCustomRecordingsRouter(getRecordingWriteService,getCustomAuthService,customAuthHttpOptions()));
 v1Router.use('/profile', profileRouter);
-v1Router.use('/wallet', walletRouter);
+v1Router.use('/workspace',createCustomWorkspaceRouter(getOwnerWorkspaceService,getCustomAuthService,customAuthHttpOptions()));
+v1Router.use('/public/wallet',createSqlWalletRouter(()=>new SqlWalletProfileService(getCustomAuthDatabase(),getCustomCareerIdentityProfileService()),customAuthHttpOptions()));
+const sqlWallet=createSqlWalletRouter(()=>new SqlWalletProfileService(getCustomAuthDatabase(),getCustomCareerIdentityProfileService()),customAuthHttpOptions());
+v1Router.use('/wallet',sqlWallet);
+v1Router.use('/directory/hr',createCustomDirectoryRouter(()=>new OwnerDirectoryService(getCustomAuthDatabase()),getCustomAuthService,customAuthHttpOptions()));
+v1Router.use('/billing',createCustomBillingRouter(()=>new OwnerBillingService(getCustomAuthDatabase()),getCustomAuthService,customAuthHttpOptions()));
+const customAdminData=createCustomAdminDataRouter(getAdminDataService,getCustomAuthService,customAuthHttpOptions());
+v1Router.use('/admin/data',customAdminData);
+// Preserve old endpoint URLs for custom-cookie clients without entering the legacy DB path.
+v1Router.use('/subscription/admin',(req,res,next)=>{
+    customAdminData(req,res,next);
+});
 v1Router.use('/subscription', subscriptionRouter);
+v1Router.use('/admin/customers',createCustomCustomersRouter(getAdminCustomersService,getCustomAuthService,customAuthHttpOptions()));
 v1Router.use('/admin', adminRouter);
 
 // Placeholder routes (to be implemented):
@@ -24,7 +78,15 @@ v1Router.use('/admin', adminRouter);
 // v1Router.use('/storage', storageRouter);
 // v1Router.use('/email', emailRouter);
 // v1Router.use('/external', externalRouter);
-v1Router.use('/career-identity', careerIdentityRouter);
+v1Router.use('/career-identity',createCustomCareerIdentityOwnerRouter(getCustomCareerIdentityOwnerService,getCustomAuthService,customAuthHttpOptions()));
+v1Router.use('/public/career-identity',createPublicCareerIdentityRouter(getCustomCareerIdentityProfileService,()=>new PublicSchedulingService(getCustomAuthDatabase(),getCustomCareerIdentityProfileService())));
+v1Router.use('/career-identity',createCustomCareerIdentityProfileRouter(getCustomCareerIdentityProfileService,getCustomAuthService,customAuthHttpOptions()));
+const customCiAdmin=createCustomCareerIdentityAdminRouter(getCustomCareerIdentityAdminService,getCustomAuthService,customAuthHttpOptions());
+v1Router.use('/career-identity/admin',(req,res,next)=>{
+    customCiAdmin(req,res,next);
+});
+const sqlPublicCi=createPublicCareerIdentityRouter(getCustomCareerIdentityProfileService);
+v1Router.use('/career-identity/profile/public',sqlPublicCi);
 // v1Router.use('/apple-wallet', appleWalletRouter);
 
 export { v1Router };

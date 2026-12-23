@@ -16,24 +16,26 @@ import { rateLimit } from './middleware/rateLimit.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { apiRouter } from './routes/index.js';
 import { environment } from './config/environment.js';
+import { isAllowedAuthOrigin } from './middleware/customSession.js';
 
 export function createApp(): express.Application {
     const app = express();
+    app.set('trust proxy',environment.trustedProxyCidrs.length ? environment.trustedProxyCidrs : false);
 
     // ── Global Middleware ──────────────────────────────────────────
     app.use(helmet());
     app.use(compression());
     app.use(cors({
         origin(origin, callback) {
-            // Allow non-browser clients (no Origin) and configured frontends
-            if (!origin || environment.corsOrigins.includes(origin) || environment.corsOrigins.includes('*')) {
+            // Credentialed responses require exact origins; '*' must never reflect arbitrary sites.
+            if (!origin || isAllowedAuthOrigin(origin,environment.corsOrigins)) {
                 callback(null, true);
                 return;
             }
             callback(null, false);
         },
         methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'x-admin-email', 'X-Admin-Email', 'X-CI-Submission-Id'],
+        allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'x-admin-email', 'X-Admin-Email', 'X-CI-Submission-Id', 'X-CSRF-Token'],
         exposedHeaders: ['X-Request-Id'],
         credentials: true,
     }));

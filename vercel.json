@@ -13,21 +13,23 @@
       "use": "@vercel/node"
     }
   ],
-  "rewrites": [
-    {
-      "source": "/applywizz-api/:path*",
-      "destination": "https://applywizz-crm-tool.vercel.app/api/:path*"
-    },
-    {
-      "source": "/proxy-s3/:path*",
-      "destination": "https://applywizz-prod.s3.us-east-2.amazonaws.com/:path*"
-    },
-    {
-      "source": "/proxy-vercel-blob/:path*",
-      "destination": "https://public.blob.vercel-storage.com/:path*"
-    }
-  ],
   "routes": [
+    {
+      "src": "/api/v1/(.*)",
+      "dest": "https://digital-resume-5d10.onrender.com/api/v1/$1"
+    },
+    {
+      "src": "/applywizz-api/(.*)",
+      "dest": "https://applywizz-crm-tool.vercel.app/api/$1"
+    },
+    {
+      "src": "/proxy-s3/(.*)",
+      "dest": "https://applywizz-prod.s3.us-east-2.amazonaws.com/$1"
+    },
+    {
+      "src": "/proxy-vercel-blob/(.*)",
+      "dest": "https://public.blob.vercel-storage.com/$1"
+    },
     {
       "src": "/api/test",
       "dest": "/api/test.js"

@@ -1,0 +1,78 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import express from 'express';
+import { createServer } from 'node:http';
+import { beforeEach,afterEach,it,expect } from 'vitest';
+import { CustomCareerIdentityProfileService } from '../src/services/careerIdentity/customProfile.service.js';
+import { createCustomCareerIdentityOwnerRouter } from '../src/routes/v1/customCareerIdentityOwner.routes.js';
+import { csrfToken } from '../src/middleware/customSession.js';
+const owner='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',job='33333333-3333-4333-8333-333333333333',video='44444444-4444-4444-8444-444444444444',key='55555555-5555-4555-8555-555555555555',token='a'.repeat(43);
+let db:PGlite,service:CustomCareerIdentityProfileService;
+const migration=(name:string)=>readFileSync(new URL(`../../supabase/migrations/${name}`,import.meta.url),'utf8');
+beforeEach(async()=>{
+ db=new PGlite();await db.exec(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;
+ CREATE TABLE auth_users(id uuid PRIMARY KEY,email text);
+ CREATE TABLE profiles(id uuid PRIMARY KEY,email text,tier text,full_name text,first_name text,last_name text,career_identity_data jsonb);
+ CREATE TABLE digital_resume_by_crm(user_id uuid,email text,company_application_email text,credits_remaining int,is_active bool);
+ CREATE TABLE users(id uuid,email text,company_email text);
+ CREATE TABLE job_requests(id uuid,user_id uuid,created_at timestamptz,status text,resume_path text);
+ CREATE TABLE crm_job_requests(id uuid,user_id uuid,created_at timestamptz,application_status text,resume_url text);
+ CREATE TABLE recordings(id uuid,job_request_id uuid,storage_path text,created_at timestamptz);
+ CREATE TABLE crm_recordings(id uuid,job_request_id uuid,video_url text,created_at timestamptz,user_id uuid);
+ CREATE TABLE crm_admins(email text,role text);
+ CREATE SCHEMA storage;CREATE TABLE storage.buckets(id text PRIMARY KEY,name text,public bool);
+ CREATE FUNCTION current_auth_user_id() RETURNS uuid LANGUAGE sql AS $$SELECT CASE WHEN current_setting('app.session_token_hash',true)='${createHash('sha256').update(token).digest('hex')}' THEN '${owner}'::uuid ELSE NULL END$$;`);
+ await db.exec(migration('20261112090000_career_identity_workflow.sql').replaceAll('REFERENCES auth.users','REFERENCES public.auth_users'));
+ for(const file of ['20261112123000_career_identity_withdraw_submission.sql','20261112130000_career_identity_resume_clarity.sql','20261113100000_career_identity_live_appearance.sql'])await db.exec(migration(file));
+ await db.query("INSERT INTO auth_users VALUES($1,'owner@example.com'),($2,'other@example.com')",[owner,other]);
+ await db.query("INSERT INTO profiles VALUES($1,'owner@example.com','career_identity','Owner',NULL,NULL,$2::jsonb),($3,'other@example.com','career_identity','Other',NULL,NULL,'{}')",[owner,JSON.stringify({content:{hero:{profileImageUrl:'/Avatar_profile/1.jpg'},walletCardUrl:'stale'},themeId:'zenith'}),other]);
+ await db.query("INSERT INTO job_requests VALUES($1,$2,now(),'recorded','https://assets/resume.pdf'),($3,$4,now(),'recorded','https://assets/other.pdf')",[job,owner,key,other]);
+ await db.query("INSERT INTO recordings VALUES($1,$2,'https://assets/video.mp4',now()),($3,$4,'https://assets/other.mp4',now())",[video,job,key,key]);
+ await db.exec(`ALTER TABLE job_requests ADD COLUMN job_title text;ALTER TABLE job_requests ADD COLUMN email text;ALTER TABLE crm_job_requests ADD COLUMN job_title text;ALTER TABLE crm_job_requests ADD COLUMN email text;CREATE TABLE portfolio_settings(user_id text,url text,created_at timestamptz DEFAULT now());`);
+ const adapt=(client:any):any=>({query:(text:string,values?:unknown[])=>client.query(text,values),transaction:(work:any)=>client.transaction((tx:any)=>work(adapt(tx)))});
+ service=new CustomCareerIdentityProfileService(adapt(db),{sourceUrl:path=>path,assetUrl:async path=>path,theme:()=> 'aurora',avatar:async()=>null});
+},30000);
+afterEach(async()=>{await db?.close();});
+const selection=()=>({castId:job,source:'job_requests',recordingId:video,resumeUrl:'https://assets/resume.pdf',videoUrl:'https://assets/video.mp4',idempotencyKey:key,expectedPendingId:null,userId:other});
+
+it('returns legacy published DTO and derived assets without creating or publishing data',async()=>{
+ expect((await service.publicProfile(job)).profile).toBeNull();
+ await db.query("UPDATE profiles SET career_identity_data=career_identity_data || '{\"status\":\"published\",\"walletCardUrl\":\"https://assets/card.png\"}'::jsonb WHERE id=$1",[owner]);
+ const result=await service.publicProfile(job);
+ expect(result).toMatchObject({tier:'career_identity',profile:{id:owner,resumeId:job,userId:owner,status:'published',walletCardUrl:'https://assets/card.png',themeId:'zenith'},derived:{candidateName:'Owner',resumeUrl:'https://assets/resume.pdf',videoUrl:'https://assets/video.mp4'}});
+ await db.query("UPDATE profiles SET tier='digital_resume' WHERE id=$1",[owner]);expect((await service.publicProfile(job)).profile).toBeNull();
+ expect(await service.publicProfile('invalid')).toEqual({tier:null,profile:null,derived:null});
+});
+it('serves published version snapshots and retained asset signing but never pending versions',async()=>{
+ const first=(await db.query<any>('SELECT * FROM ci_submit($1::uuid,NULL,$2::jsonb)',[owner,JSON.stringify({idempotency_key:key,source_type:'job_requests',source_cast_id:job,recording_source:'recordings',recording_id:video,resume_asset_ref:'private/resume.pdf',video_asset_ref:'private/video.mp4',content:{hero:{fullName:'Published'}},theme_id:'atlas'})])).rows[0];
+ const project=(await db.query<any>('SELECT * FROM career_identity_projects WHERE user_id=$1',[owner])).rows[0];
+ expect((await service.publicProfile(project.id)).profile).toBeNull();expect(await service.publicAsset(project.id,'resume')).toBeNull();
+ await db.query("UPDATE career_identity_submissions SET workflow_status='published',published_at=now() WHERE id=$1",[first.id]);await db.query('UPDATE career_identity_projects SET published_submission_id=$1,pending_submission_id=NULL WHERE id=$2',[first.id,project.id]);
+ expect(await service.publicProfile(project.id)).toMatchObject({profile:{submissionId:first.id,status:'published',content:{hero:{fullName:'Published'}}},derived:{resumeUrl:'private/resume.pdf',videoUrl:'private/video.mp4'}});
+ expect(await service.publicAsset(project.id,'resume')).toBe('private/resume.pdf');expect(await service.publicAsset(job,'video')).toBe('private/video.mp4');expect(await service.publicAsset(project.id,'other')).toBeNull();
+ await db.query('UPDATE job_requests SET user_id=$1 WHERE id=$2',[other,job]);await expect(service.publicProfile(project.id)).rejects.toMatchObject({statusCode:409});await expect(service.publicAsset(project.id,'resume')).rejects.toMatchObject({statusCode:409});
+});
+it('initializes only owned drafts and permits legacy content/consent while blocking publication and admin fields',async()=>{
+ await db.query('UPDATE profiles SET career_identity_data=NULL WHERE id=$1',[owner]);
+ await expect(service.getProfile(token,key)).rejects.toMatchObject({statusCode:404});
+ const initial=await service.getProfile(token,job);expect(initial).toMatchObject({profile:{status:'draft',workflowStatus:'not_submitted',themeId:'aurora',clarity:{status:'disabled'}}});
+ const updated=await service.updateProfile(token,job,{resume_id:job,user_id:other,content:{about:'Owner update'},clientConsent:true});
+ expect(updated).toMatchObject({profile:{userId:owner,content:{about:'Owner update'},clarity:{status:'pending',clientConsent:{accepted:true}}}});
+ expect((await service.updateProfile(token,job,{clientConsent:{accepted:false}})).profile).toMatchObject({clarity:{status:'disabled',clientConsent:{accepted:false}}});
+ await expect(service.updateProfile(token,key,{content:{about:'foreign'}})).rejects.toMatchObject({statusCode:404});
+ for(const input of [{status:'published'},{workflowStatus:'ready_for_review'},{themeId:'atlas'},{clarity:{projectId:'forged'}},{content:{walletPassUrl:'forged'}}])await expect(service.updateProfile(token,job,input)).rejects.toBeDefined();
+ await expect(service.updateProfile(token,job,{workflowStatus:'submitted'})).rejects.toMatchObject({statusCode:409});
+ await db.query("UPDATE profiles SET career_identity_data=career_identity_data || '{\"status\":\"published\"}'::jsonb WHERE id=$1",[owner]);
+ expect((await service.updateProfile(token,job,{clientConsent:false})).profile).toMatchObject({status:'published',clarity:{status:'disabled',clientConsent:{accepted:false}}});
+ expect((await service.updateProfile(token,job,{status:'published',content:{about:'Published legacy edit'}})).profile).toMatchObject({status:'published',content:{about:'Published legacy edit'}});
+ expect((await db.query<any>('SELECT career_identity_data FROM profiles WHERE id=$1',[other])).rows[0].career_identity_data).toEqual({});
+});
+it('rejects contradictory CRM recording ownership and project-scoped legacy writes',async()=>{
+ await db.query("INSERT INTO crm_job_requests(id,user_id,created_at,application_status,resume_url) VALUES($1,$2,now(),'recorded','crm.pdf')",[key,owner]);
+ await db.query("INSERT INTO crm_recordings VALUES($1,$2,'foreign.mp4',now(),$3)",[key,key,other]);
+ await expect(service.getProfile(token,key)).rejects.toMatchObject({statusCode:409});
+ await db.query('DELETE FROM job_requests WHERE id=$1',[key]);
+ expect((await service.getProfile(token,key)).derived?.videoUrl).toBeNull();
+ await db.query('INSERT INTO career_identity_projects(user_id) VALUES($1)',[owner]);await expect(service.updateProfile(token,job,{content:{about:'blocked'}})).rejects.toMatchObject({statusCode:409});
+});

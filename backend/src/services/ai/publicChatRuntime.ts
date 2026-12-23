@@ -1,0 +1,5 @@
+import {environment} from '../../config/environment.js';import {getCustomAuthDatabase} from '../auth/authRuntime.js';import {getPublicResumeService} from '../resume/publicResumeRuntime.js';import {createAzureIntroductionProvider} from './introduction.service.js';import {buildResumeChatPrompt} from './resumeChatPrompt.js';import {PublicChatService} from './publicChat.service.js';
+export const getPublicChatService=()=>new PublicChatService(getCustomAuthDatabase(),getPublicResumeService(),{
+ failureMetadata:{model:environment.azureModel||environment.azureDeployment,deployment:environment.azureDeployment},
+ generate(input){return createAzureIntroductionProvider({endpoint:environment.azureEndpoint,apiKey:environment.azureApiKey,apiVersion:environment.azureApiVersion,deployment:environment.azureDeployment,model:environment.azureModel,maxTokens:environment.azureMaxTokens,systemPrompt:buildResumeChatPrompt(input.resumeText,input.recruiterMode),history:input.messages}).generate(input.question);},
+});

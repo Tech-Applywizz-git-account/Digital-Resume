@@ -1,65 +1,26 @@
-/**
- * Storage Service
- *
- * Handles Supabase Storage operations: URL resolution and file upload.
- * Abstracts bucket selection logic so callers don't need to know
- * which bucket a file belongs to.
- */
-import { getDatabase } from '../../config/database.js';
-
-const BUCKETS = {
-    RESUMES: 'resumes',
-    CRM_RESUMES: 'CRM_users_resumes',
-    RECORDINGS: 'recordings',
-    CRM_RECORDINGS: 'CRM_users_recordings',
-    WALLET_CARDS: 'wallet-cards',
-} as const;
-
-export class StorageService {
-    /**
-     * Resolves a public URL for a stored file path.
-     * If the path is already a full HTTP URL, returns it as-is.
-     */
-    resolvePublicUrl(path: string | null | undefined, bucket: string): string | null {
-        if (!path) return null;
-        if (path.startsWith('http')) return path;
-        try {
-            const { data } = getDatabase()
-                .storage
-                .from(bucket)
-                .getPublicUrl(path);
-            return data?.publicUrl ?? null;
-        } catch {
-            return null;
-        }
-    }
-
-    /**
-     * Determines the correct storage bucket based on record source.
-     */
-    getResumeBucket(isCrmRecord: boolean): string {
-        return isCrmRecord ? BUCKETS.CRM_RESUMES : BUCKETS.RESUMES;
-    }
-
-    getRecordingBucket(isCrmRecord: boolean): string {
-        return isCrmRecord ? BUCKETS.CRM_RECORDINGS : BUCKETS.RECORDINGS;
-    }
-
-    async uploadFile(bucket: string, path: string, file: Buffer, contentType: string): Promise<string | null> {
-        const db = getDatabase();
-        const { data, error } = await db
-            .storage
-            .from(bucket)
-            .upload(path, file, {
-                contentType,
-                upsert: true,
-            });
-        if (error) {
-            console.error(`[StorageService] Upload failed to bucket "${bucket}" path "${path}":`, JSON.stringify(error, null, 2));
-            throw error;
-        }
-        return data?.path ?? null;
-    }
+import {environment} from '../../config/environment.js';
+import {AppError} from '../../types/errors.js';
+import {S3StorageService,storageBuckets,type S3StorageOptions} from './s3Storage.service.js';
+let s3:S3StorageService|undefined;
+function s3Storage(){
+ if(!s3){
+  let mapping:S3StorageOptions['mapping'];
+  if(environment.s3BucketMapping){try{const parsed=JSON.parse(environment.s3BucketMapping);if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw new Error();for(const [key,value]of Object.entries(parsed)){const item=value as any;if(!storageBuckets.includes(key as any)||!item||typeof item.bucket!=='string'||typeof item.prefix!=='string')throw new Error();}mapping=parsed;}catch{throw new AppError(503,'S3_CONFIG','Invalid S3 bucket mapping.');}}
+  if(environment.nodeEnv==='production')for(const raw of [environment.s3AssetBaseUrl,environment.s3Endpoint].filter(Boolean)){if(!raw.startsWith('https://'))throw new AppError(503,'S3_CONFIG','Production storage endpoints require HTTPS.');}
+  if(Boolean(environment.s3AccessKeyId)!==Boolean(environment.s3SecretAccessKey)||(environment.s3SessionToken&&!environment.s3AccessKeyId))throw new AppError(503,'S3_CONFIG','Provide both storage credential values or use the IAM provider chain.');
+  const credentials=environment.s3AccessKeyId?{accessKeyId:environment.s3AccessKeyId,secretAccessKey:environment.s3SecretAccessKey,...(environment.s3SessionToken?{sessionToken:environment.s3SessionToken}:{})}:undefined;
+  s3=new S3StorageService({region:environment.s3Region,bucket:environment.s3Bucket,endpoint:environment.s3Endpoint||undefined,forcePathStyle:environment.s3ForcePathStyle,assetBaseUrl:environment.s3AssetBaseUrl,mapping,credentials,allowedSourceOrigins:environment.storageAllowedSourceOrigins.split(',').map(s=>s.trim()).filter(Boolean)});
+ }return s3;
 }
-
-export const storageService = new StorageService();
+export class StorageService{
+ resolvePublicUrl(path:string|null|undefined,bucket:string){return s3Storage().resolvePublicUrl(path,bucket);}
+ getResumeBucket(isCrm:boolean){return isCrm?'CRM_users_resumes':'resumes';}
+ getRecordingBucket(isCrm:boolean){return isCrm?'CRM_users_recordings':'recordings';}
+ uploadFile(bucket:string,path:string,file:Buffer,contentType:string){return s3Storage().uploadFile(bucket,path,file,contentType);}
+ removeFile(bucket:string,path:string){return s3Storage().removeFile(bucket,path);}
+ signedDownloadUrl(bucket:string,path:string,expires=3600){return s3Storage().signedDownloadUrl(bucket,path,expires);}
+ publicDownloadUrl(bucket:string,path:string,head=false){return s3Storage().publicDownloadUrl(bucket,path,head);}
+ requireSourceUrl(path:string){return s3Storage().requireSourceUrl(path);}
+ assetUrl(path:string){return s3Storage().assetUrl(path);}
+}
+export const storageService=new StorageService();

@@ -1,0 +1,38 @@
+[
+  {
+    "path": "backend/migrations/auth/012_map_supabase_users_into_empty_auth.sql",
+    "sha256": "5b8e7b36ade746124a5f98985a1e23de7d1035c09b7d385ba81e597b69c16184"
+  },
+  {
+    "path": "backend/migrations/auth/005_repoint_auth_references.sql",
+    "sha256": "b639f96b5398abaac3d40bae52161a558b80c2a4029504f00cda89ed35c55958"
+  },
+  {
+    "path": "docs/migration/sql/production_snapshot_usage_policy.sql",
+    "sha256": "3a3abe3925d1d8ab71b8df20f36401b2766cd116ef5350b8cca8ff0f329d9ce5"
+  },
+  {
+    "path": "backend/migrations/auth/006_replace_supabase_session_checks.sql",
+    "sha256": "65a9bbc5edda0d336132935849d2da613b35561beb8253c8b3cea13b04347183"
+  },
+  {
+    "path": "backend/migrations/auth/007_auth_account_provisioning.sql",
+    "sha256": "8b67e776b4b8a1d5da51e431197bfb81a38051ed411b1fa33e9a74c87043ffc7"
+  },
+  {
+    "path": "backend/migrations/auth/008_existing_profile_fields.sql",
+    "sha256": "a265b9f4583879de9f94e6c2b4d400451d3dc55356b277bbfb6ab4a2e0ec3f54"
+  },
+  {
+    "path": "backend/migrations/auth/009_atomic_recording_credits.sql",
+    "sha256": "83a4e6f8d27d43102c24eefb8c32f2697a7f1fdc6d37319633c2db2e44150eca"
+  },
+  {
+    "path": "backend/migrations/auth/010_script_regeneration.sql",
+    "sha256": "07f9332e2a3fcb67625fa3ecb4b79b32ded3c1e3c650ce56e2ef533541d14ce3"
+  },
+  {
+    "path": "backend/migrations/auth/011_crm_email_update_cascade.sql",
+    "sha256": "ca82d9f42f852a99b68f9cafbcbebea0b231edd6c881c87f6b104b1c35765203"
+  }
+]

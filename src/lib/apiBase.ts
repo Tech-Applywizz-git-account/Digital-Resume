@@ -1,10 +1,7 @@
-/**
- * Base URL for the Express API (Render in production).
- * Empty in local dev so Vite can proxy `/api` → localhost:4000.
- *
- * Set on Vercel: VITE_API_BASE_URL=https://YOUR-SERVICE.onrender.com
+/** Production uses Vercel same-origin API forwarding for host-only session cookies.
+ * Development may use an explicit API origin or the Vite proxy.
  */
-const raw = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+const raw = import.meta.env.PROD ? '' : (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
 
 export const API_BASE_URL = raw.replace(/\/$/, '');
 

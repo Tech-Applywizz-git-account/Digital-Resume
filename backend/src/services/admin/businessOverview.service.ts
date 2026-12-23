@@ -1,35 +1,19 @@
-import { getDatabase } from '../../config/database.js';
-
-async function readRows(table: string, columns: string, key = 'id') {
-    const db = getDatabase();
-    const rows: Record<string, any>[] = [];
-    const size = 500;
-    for (let offset = 0; ; offset += size) {
-        const { data, error } = await db.from(table).select(columns)
-            .order(key).range(offset, offset + size - 1);
-        if (error) throw error;
-        const page = (data ?? []) as unknown as Record<string, any>[];
-        rows.push(...page);
-        if (page.length < size) return rows;
-    }
-}
-
 const normalizeEmail = (value: unknown) => typeof value === 'string' ? value.trim().toLowerCase() : '';
 const hasText = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
 
-export async function getBusinessOverview() {
+export async function getBusinessOverview(reader: (table:string,columns:string,key?:string)=>Promise<Record<string,any>[]>) {
     const now = new Date();
     const periodStart = new Date(now.getTime() - 30 * 86400000);
     const [profiles, admins, crmUsers, jobs, crmJobs, recordings, crmRecordings, projects, submissions] = await Promise.all([
-        readRows('profiles', 'id,email,tier,credits_remaining,career_identity_data,tier_change_logs'),
-        readRows('crm_admins', 'email', 'email'),
-        readRows('digital_resume_by_crm', 'email,company_application_email,user_id,credits_remaining', 'email'),
-        readRows('job_requests', 'id,user_id,status,resume_path'),
-        readRows('crm_job_requests', 'id,user_id,email,application_status,resume_url'),
-        readRows('recordings', 'id,job_request_id,storage_path'),
-        readRows('crm_recordings', 'id,job_request_id,video_url'),
-        readRows('career_identity_projects', 'id,user_id,pending_submission_id,published_submission_id,clarity_settings'),
-        readRows('career_identity_submissions', 'id,project_id,submitted_at,published_at', 'id'),
+        reader('profiles', 'id,email,tier,credits_remaining,career_identity_data,tier_change_logs'),
+        reader('crm_admins', 'email', 'email'),
+        reader('digital_resume_by_crm', 'email,company_application_email,user_id,credits_remaining', 'email'),
+        reader('job_requests', 'id,user_id,status,resume_path'),
+        reader('crm_job_requests', 'id,user_id,email,application_status,resume_url'),
+        reader('recordings', 'id,job_request_id,storage_path'),
+        reader('crm_recordings', 'id,job_request_id,video_url'),
+        reader('career_identity_projects', 'id,user_id,pending_submission_id,published_submission_id,clarity_settings'),
+        reader('career_identity_submissions', 'id,project_id,submitted_at,published_at', 'id'),
     ]);
 
     const adminEmails = new Set(admins.map(row => normalizeEmail(row.email)));

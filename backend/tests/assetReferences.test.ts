@@ -1,0 +1,2 @@
+import {expect,it} from 'vitest';import {assetUrl} from '../src/services/careerIdentity/assetReferences.js';
+it('preserves the approved external CRM S3 file source and refuses unrelated backend URLs',async()=>{const source='https://applywizz-prod.s3.us-east-2.amazonaws.com/CRM/resume.pdf';await expect(assetUrl(source)).resolves.toBe(source);await expect(assetUrl('http://localhost:4000/private')).rejects.toMatchObject({code:'CI_ASSET_HOST'});});
