@@ -1,4 +1,11 @@
 import { Pool } from 'pg';
+import {rdsOhioCertificate} from './rdsOhioCertificate.js';
+
+export function resolveDatabaseCa(hostname:string,explicit?:string){
+    if(explicit?.trim())return explicit;
+    return hostname.endsWith('.us-east-2.rds.amazonaws.com')?rdsOhioCertificate:undefined;
+}
+
 import type { AuthSql } from '../repositories/auth.repository.js';
 import { AppError } from '../types/errors.js';
 
@@ -11,9 +18,10 @@ export function createAuthDatabase(connectionString: string, sslMode: string, pr
     }
     // pg's connection-string SSL parameters can override the explicit verified TLS options.
     for (const key of ['sslmode','sslcert','sslkey','sslrootcert','uselibpqcompat']) url.searchParams.delete(key);
+    const trustedCa=resolveDatabaseCa(url.hostname,ca);
     const pool=new Pool({ connectionString:url.toString(), max:10, connectionTimeoutMillis:5000,
         idleTimeoutMillis:30000, statement_timeout:10000, application_name:'digital-resume-auth',
-        ssl:sslMode==='disable' ? false : { rejectUnauthorized:sslMode==='verify-full', ...(ca ? { ca } : {}) },
+        ssl:sslMode==='disable' ? false : { rejectUnauthorized:sslMode==='verify-full', ...(trustedCa ? { ca:trustedCa } : {}) },
     });
     pool.on('error',() => { /* Individual queries report errors; do not dump connection objects. */ });
     const sql: AuthSql={
