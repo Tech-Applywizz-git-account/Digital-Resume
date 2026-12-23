@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { createAuthDatabase } from '../src/config/authDatabase.js';
+import { createAuthDatabase,resolveDatabaseCa } from '../src/config/authDatabase.js';
 
 describe('auth database TLS configuration',()=>{
     it('allows encrypted dev-only certificate bypass but rejects it in production',async()=>{
@@ -12,4 +12,11 @@ describe('auth database TLS configuration',()=>{
         expect(()=>createAuthDatabase('invalid-sensitive-string','verify-full',false)).toThrow('Configure the development PostgreSQL connection.');
         expect(()=>createAuthDatabase('https://example.com','verify-full',false)).toThrow(/PostgreSQL/);
     });
+});
+
+it('uses bundled trust only for Ohio RDS and preserves explicit trust overrides',()=>{
+ expect(resolveDatabaseCa('db.example.us-east-2.rds.amazonaws.com')).toContain('-----BEGIN CERTIFICATE-----');
+ expect(resolveDatabaseCa('db.example.us-east-2.rds.amazonaws.com','custom')).toBe('custom');
+ expect(resolveDatabaseCa('db.example.us-west-2.rds.amazonaws.com')).toBeUndefined();
+ expect(resolveDatabaseCa('db.us-east-2.rds.amazonaws.com.attacker.example')).toBeUndefined();
 });
