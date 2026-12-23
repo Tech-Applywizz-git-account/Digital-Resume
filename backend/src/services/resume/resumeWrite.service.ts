@@ -12,7 +12,7 @@ interface Storage {
 }
 interface Job{id:string;user_id:string|null;email:string|null;job_title:string|null;job_description:string|null;resume_ref:string|null;status:string|null;crm:boolean}
 interface CreateInput{jobTitle:string;jobDescription:string;requestId?:string}
-interface UploadInput{jobRequestId:string;fileBuffer:Buffer;originalName:string;mimeType:string;replace?:boolean}
+interface UploadInput{jobRequestId:string;fileBuffer:Buffer;originalName:string;mimeType:string;replace?:boolean;expectedRef?:string|null}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export class ResumeWriteService{
     constructor(private readonly database:AuthSql,private readonly storage:Storage){}
@@ -113,6 +113,9 @@ export class ResumeWriteService{
         await this.run(token,async(sql,owner)=>{await this.editable(sql,owner);const job=await this.owned(sql,owner,id,true);
             await sql.query(`UPDATE public.${job.crm?'crm_job_requests':'job_requests'} SET job_description=$2 WHERE id=$1`,[job.id,description]);});
     }
+    async uploadContext(token:string,jobId:string){
+        const id=this.id(jobId);return this.run(token,async(sql,owner)=>{await this.editable(sql,owner);const job=await this.owned(sql,owner,id);return {ownerId:owner.id,crm:job.crm,expectedRef:job.resume_ref};});
+    }
     async uploadResume(token:string,input:UploadInput){
         const id=this.id(input.jobRequestId);const file=input.fileBuffer;
         if(!Buffer.isBuffer(file)||file.length===0)throw new AppError(400,'RESUME_REQUIRED','Choose a non-empty PDF file.');
@@ -121,6 +124,7 @@ export class ResumeWriteService{
         if(typeof input.originalName!=='string'||!input.originalName||input.originalName.length>1000)throw new ValidationError({message:'Provide a valid PDF filename.'});
         const prepared=await this.run(token,async(sql,owner)=>{await this.editable(sql,owner);const job=await this.owned(sql,owner,id);const crm=await readOwnerCrm(sql,owner.id);
             return {owner,job,folder:job.crm?(crm?.email??owner.email):owner.id};});
+        if(input.expectedRef!==undefined&&prepared.job.resume_ref!==input.expectedRef)throw new ConflictError('The resume changed. Refresh before uploading.');
         const bucket=prepared.job.crm?'CRM_users_resumes':'resumes';
         const path=`${prepared.folder.replace(/[\\/]/g,'_')}/${id}_${randomUUID()}.pdf`;
         let attempted=false;let databaseWorkCompleted=false;

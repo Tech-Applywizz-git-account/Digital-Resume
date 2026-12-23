@@ -103,8 +103,8 @@ describe('PostgreSQL recording and credit pipeline',()=>{
    const login=await fetch(base+'/api/v1/auth/login',{method:'POST',headers:{Origin:options.origins[0],'Content-Type':'application/json'},body:JSON.stringify({email:'owner@example.com',password:'Owner-Password!'})});const cookie=login.headers.get('set-cookie')!.split(';')[0];
    const client=createBrowserAuthClient(path=>base+path,async(input,init={})=>{const headers=new Headers(init.headers);headers.set('Cookie',cookie);headers.set('Origin',options.origins[0]);return fetch(input,{...init,headers});});await client.session();
    const recordings=createRecordingClient((url,init)=>client.fetch(url,init),path=>path);expect(await recordings.context(job)).toMatchObject({ownerId:owner,credits:2});
-   const uploaded=await recordings.upload({jobRequestId:job,requestId:request,expectedRef:null,blob:new Blob([new Uint8Array(video)],{type:'video/webm;codecs=vp8,opus'}),durationSeconds:12});expect(uploaded.credits).toBe(1);
    const form=new FormData();form.set('jobRequestId',job);form.set('requestId',request);form.set('expectedRef','');form.set('durationSeconds','12');form.set('file',new Blob([new Uint8Array(video)],{type:'video/webm'}),'video.webm');
+   const legacyResponse=await client.fetch('/api/v1/recordings/upload',{method:'POST',body:form});expect(legacyResponse.status).toBe(201);expect((await legacyResponse.json()).data.credits).toBe(1);
    expect((await fetch(base+'/api/v1/recordings/upload',{method:'POST',headers:{Cookie:cookie,Origin:options.origins[0]},body:form})).status).toBe(403);
    form.set('userId',other);expect((await client.fetch('/api/v1/recordings/UPLOAD/',{method:'POST',body:form})).status).toBe(400);
    expect((await fetch(base+`/api/v1/recordings/${job}/context`,{headers:{'x-admin-email':'owner@example.com'}})).status).toBe(401);

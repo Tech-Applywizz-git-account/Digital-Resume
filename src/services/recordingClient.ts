@@ -1,3 +1,4 @@
+import {createDirectUploadClient} from './directUploadClient';
 export interface RecordingContext{ownerId:string;jobId:string;recordingRef:string|null;recordingId:string|null;credits:number;isCRMUser:boolean}
 export interface RecordingResult{jobRequestId:string;videoUrl:string;recordingId:string;credits:number}
 interface Upload{jobRequestId:string;requestId:string;expectedRef:string|null;blob:Blob;durationSeconds:number}
@@ -10,8 +11,7 @@ export function createRecordingClient(fetcher:(url:string,init?:RequestInit)=>Pr
  return {
   context:(id:string)=>read<RecordingContext>(`/api/v1/recordings/${encodeURIComponent(id)}/context`),
   upload:(input:Upload)=>{
-   const form=new FormData();form.set('jobRequestId',input.jobRequestId);form.set('requestId',input.requestId);form.set('expectedRef',input.expectedRef??'');form.set('durationSeconds',String(input.durationSeconds));form.set('file',input.blob.slice(0,input.blob.size,'video/webm'),'recording.webm');
-   return read<RecordingResult>('/api/v1/recordings/upload',{method:'POST',body:form});
+   return createDirectUploadClient(fetcher,url)(input.blob.slice(0,input.blob.size,'video/webm'),{kind:'recording',jobRequestId:input.jobRequestId,requestId:input.requestId,expectedRef:input.expectedRef,durationSeconds:input.durationSeconds}) as Promise<RecordingResult>;
   },
  };
 }

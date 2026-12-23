@@ -19,7 +19,10 @@ export class AdminDataService {
   const result=await sql.query<Target>(`SELECT email,user_id,company_application_email FROM public.digital_resume_by_crm WHERE lower(btrim(email))=$1 OR lower(btrim(company_application_email))=$1 ${lock?'FOR UPDATE':''}`,[email.toLowerCase().trim()]);
   if(!result.rows.length)throw new NotFoundError('Customer');if(result.rows.length!==1)throw new ConflictError('Ambiguous CRM account');return result.rows[0];
  }
- async replaceResume(token:string,email:string,input:{buffer:Buffer;name:string;mimeType:string}){
+ async resumeUploadContext(token:string,email:string){
+  return this.run(token,async sql=>{const target=await this.target(sql,email);if(!target.user_id)throw new ConflictError('The customer account link needs review.');const job=(await sql.query<{id:string;user_id:string|null;resume_url:string|null}>('SELECT id,user_id,resume_url FROM public.crm_job_requests WHERE email=$1 ORDER BY created_at DESC NULLS LAST,id DESC LIMIT 1',[target.email])).rows[0]??null;if(job&&job.user_id!==null&&job.user_id!==target.user_id)throw new ConflictError('Resume ownership is inconsistent.');return {target,job};});
+ }
+ async replaceResume(token:string,email:string,input:{buffer:Buffer;name:string;mimeType:string;expected?:{userId:string;email:string;jobId:string|null;resumeUrl:string|null}}){
   if(!Buffer.isBuffer(input.buffer)||!input.buffer.length||input.mimeType!=='application/pdf'||input.buffer.toString('latin1',0,5)!=='%PDF-')throw new AppError(415,'RESUME_NOT_PDF','Choose a PDF file.');
   if(input.buffer.length>10*1024*1024)throw new AppError(413,'RESUME_TOO_LARGE','Your PDF exceeds 10 MB.');
   if(!input.name||input.name.length>1000)throw new ValidationError({message:'Provide a valid filename.'});
@@ -29,7 +32,9 @@ export class AdminDataService {
    const job=(await sql.query<{id:string;user_id:string|null;resume_url:string|null}>('SELECT id,user_id,resume_url FROM public.crm_job_requests WHERE email=$1 ORDER BY created_at DESC NULLS LAST,id DESC LIMIT 1',[target.email])).rows[0]??null;
    if(job&&job.user_id!==null&&job.user_id!==target.user_id)throw new ConflictError('Resume ownership is inconsistent.');return {target,job};
   };
-  const prepared=await this.run(token,snapshot);const path=`${prepared.target.email.replace(/[\\/]/g,'_')}/admin_${randomUUID()}.pdf`;let attempted=false,completed=false;
+  const prepared=await this.run(token,snapshot);
+  if(input.expected&&(prepared.target.user_id!==input.expected.userId||prepared.target.email!==input.expected.email||(prepared.job?.id??null)!==input.expected.jobId||(prepared.job?.resume_url??null)!==input.expected.resumeUrl))throw new ConflictError('The customer resume changed. Refresh before retrying.');
+  const path=`${prepared.target.email.replace(/[\\/]/g,'_')}/admin_${randomUUID()}.pdf`;let attempted=false,completed=false;
   try{
    attempted=true;const uploaded=await storage.uploadFile('CRM_users_resumes',path,input.buffer,'application/pdf');const url=storage.resolvePublicUrl(path,'CRM_users_resumes');
    if(uploaded!==path||!url)throw new AppError(502,'RESUME_STORAGE_FAILED','The upload could not be confirmed.');

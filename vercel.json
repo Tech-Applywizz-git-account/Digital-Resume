@@ -16,7 +16,7 @@
   "routes": [
     {
       "src": "/api/v1/(.*)",
-      "dest": "https://digital-resume-5d10.onrender.com/api/v1/$1"
+      "dest": "https://digital-resume-backend.vercel.app/api/v1/$1"
     },
     {
       "src": "/applywizz-api/(.*)",

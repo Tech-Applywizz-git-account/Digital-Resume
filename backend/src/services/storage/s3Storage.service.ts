@@ -1,9 +1,11 @@
 import {S3Client,PutObjectCommand,DeleteObjectCommand,GetObjectCommand,HeadObjectCommand} from '@aws-sdk/client-s3';
 import {getSignedUrl} from '@aws-sdk/s3-request-presigner';
 import {AppError,ForbiddenError} from '../../types/errors.js';
+import {developmentAssetUrl} from './developmentAssetUrls.js';
+import {createHash} from 'node:crypto';
 export const storageBuckets=['resumes','recordings','CRM_users_resumes','CRM_users_recordings','wallet-cards','career-identity-submissions']as const;
 type LogicalBucket=typeof storageBuckets[number];
-export interface S3StorageOptions{region:string;bucket:string;endpoint?:string;forcePathStyle?:boolean;assetBaseUrl:string;credentials?:{accessKeyId:string;secretAccessKey:string;sessionToken?:string};mapping?:Partial<Record<LogicalBucket,{bucket:string;prefix:string}>>;allowedSourceOrigins?:string[]}
+export interface S3StorageOptions{region:string;bucket:string;endpoint?:string;forcePathStyle?:boolean;assetBaseUrl:string;developmentSourceBaseUrl?:string;credentials?:{accessKeyId:string;secretAccessKey:string;sessionToken?:string};mapping?:Partial<Record<LogicalBucket,{bucket:string;prefix:string}>>;allowedSourceOrigins?:string[]}
 /** Stable app references; raw object storage stays private, download signatures are generated on demand. */
 export class S3StorageService{
  private readonly client:S3Client;private readonly base:URL;
@@ -26,7 +28,7 @@ export class S3StorageService{
  private publicBucket(bucket:string){if(bucket==='career-identity-submissions')throw new ForbiddenError('Private assets require authorized signing.');}
  resolvePublicUrl(path:string|null|undefined,bucket:string):string|null{
   if(!path)return null;
-  if(/^https?:\/\//i.test(path)){const url=new URL(path);if(url.username||url.password)throw new AppError(422,'STORAGE_URL','Invalid asset URL.');return path;}
+  if(/^https?:\/\//i.test(path)){const url=new URL(path);if(url.username||url.password)throw new AppError(422,'STORAGE_URL','Invalid asset URL.');return developmentAssetUrl(path,this.options.developmentSourceBaseUrl??'',this.options.assetBaseUrl);}
   this.publicBucket(bucket);this.target(bucket,path);return `${this.base.toString().replace(/\/$/,'')}/${encodeURIComponent(bucket)}/${path.split('/').map(encodeURIComponent).join('/')}`;
  }
  async uploadFile(bucket:string,path:string,file:Buffer,contentType:string){
@@ -34,11 +36,32 @@ export class S3StorageService{
   await this.client.send(new PutObjectCommand({...target,Body:file,ContentType:contentType,CacheControl:'private, max-age=0'}));return path;
  }
  async removeFile(bucket:string,path:string){await this.client.send(new DeleteObjectCommand(this.target(bucket,path)));}
+ /** Authorization must supply a server-generated key after checking account/job ownership. */
+ async authorizeDirectUpload(bucket:string,path:string,size:number,contentType:string,checksumSHA256:string){
+  if(!Number.isSafeInteger(size)||size<1||size>50*1024*1024||!['application/pdf','video/webm'].includes(contentType)||!/^[A-Za-z0-9+/]{43}=$/.test(checksumSHA256))throw new AppError(422,'STORAGE_UPLOAD_METADATA','Invalid upload metadata.');
+  const command=new PutObjectCommand({...this.target(bucket,path),ContentLength:size,ContentType:contentType,ChecksumSHA256:checksumSHA256,IfNoneMatch:'*'});
+  return {url:await getSignedUrl(this.client,command,{expiresIn:60,unhoistableHeaders:new Set(['x-amz-checksum-sha256']),signableHeaders:new Set(['content-type'])}),headers:{'Content-Type':contentType,'x-amz-checksum-sha256':checksumSHA256,'If-None-Match':'*'}};
+ }
+ /** Read a bounded, verified snapshot before finalizing; never trust browser completion claims. */
+ async readDirectUpload(bucket:string,path:string,size:number,contentType:string,checksumSHA256:string){
+  if(!Number.isSafeInteger(size)||size<1||size>50*1024*1024||!/^[A-Za-z0-9+/]{43}=$/.test(checksumSHA256))throw new AppError(422,'STORAGE_UPLOAD_METADATA','Invalid upload metadata.');
+  const object=await this.client.send(new GetObjectCommand(this.target(bucket,path)),{abortSignal:AbortSignal.timeout(60000)});
+  const body=object.Body?.transformToWebStream();
+  if(!body||object.ContentLength!==size||object.ContentType!==contentType){await body?.cancel();throw new AppError(422,'STORAGE_UPLOAD_MISMATCH','Uploaded file does not match the authorized upload.');}
+  const chunks:Buffer[]=[];let received=0;
+  const reader=body.getReader();
+  try{while(true){const {done,value}=await reader.read();if(done)break;const bytes=Buffer.from(value);received+=bytes.length;if(received>size)throw new AppError(413,'STORAGE_UPLOAD_TOO_LARGE','Uploaded file exceeds its authorized size.');chunks.push(bytes);}}
+  finally{await reader.cancel();reader.releaseLock();}
+  const bytes=Buffer.concat(chunks);
+  if(received!==size||createHash('sha256').update(bytes).digest('base64')!==checksumSHA256)throw new AppError(422,'STORAGE_UPLOAD_MISMATCH','Uploaded file failed verification.');
+  return bytes;
+ }
  async signedDownloadUrl(bucket:string,path:string,expires=300){
   const target=this.target(bucket,path);if(!Number.isSafeInteger(expires)||expires<1||expires>3600)throw new AppError(422,'STORAGE_EXPIRY','Invalid download expiry.');return getSignedUrl(this.client,new GetObjectCommand(target),{expiresIn:expires});
  }
  async publicDownloadUrl(bucket:string,path:string,head=false){this.publicBucket(bucket);return head?getSignedUrl(this.client,new HeadObjectCommand(this.target(bucket,path)),{expiresIn:300}):this.signedDownloadUrl(bucket,path);}
  requireSourceUrl(path:string){
+  path=developmentAssetUrl(path,this.options.developmentSourceBaseUrl??'',this.options.assetBaseUrl);
   let parsed:URL;try{parsed=new URL(path);}catch{throw new AppError(422,'CI_ASSET_HOST','This file cannot be used.');}
   if(parsed.username||parsed.password||!['https:','http:'].includes(parsed.protocol))throw new AppError(422,'CI_ASSET_HOST','This file cannot be used.');
   const base=this.base.pathname.replace(/\/$/,'')+'/';

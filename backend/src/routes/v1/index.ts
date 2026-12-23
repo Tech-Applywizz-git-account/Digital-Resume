@@ -1,3 +1,5 @@
+import {createDirectUploadsRouter} from './directUploads.routes.js';
+import {DirectUploadsService} from '../../services/storage/directUploads.service.js';
 import {createPdfDownloadRouter} from './pdfDownload.routes.js';
 import {createAssetRouter} from './assets.routes.js';
 import {storageService} from '../../services/storage/storage.service.js';
@@ -44,6 +46,7 @@ import { adminRouter } from './admin.routes.js';
 const v1Router = Router();
 
 v1Router.use('/auth', authRouter);
+v1Router.use('/uploads',createDirectUploadsRouter(()=>new DirectUploadsService(getCustomAuthDatabase(),storageService),getCustomAuthService,customAuthHttpOptions()));
 v1Router.use('/public/pdf',createPdfDownloadRouter());
 v1Router.use('/assets',createAssetRouter(()=>storageService));
 v1Router.use('/email-correction',createEmailCorrectionRouter(getEmailCorrectionService,customAuthHttpOptions()));

@@ -1,0 +1,37 @@
+/** Focused browser-to-AWS acceptance; disposable owner only, no external AI/mail/CRM calls. */
+import {readFileSync,writeFileSync} from 'node:fs';import {parse} from 'dotenv';import {randomUUID,randomBytes} from 'node:crypto';import {fileURLToPath} from 'node:url';import {spawnSync} from 'node:child_process';import assert from 'node:assert/strict';import puppeteer from 'puppeteer';
+if(process.argv[2]!=='--aws-disposable')throw Error('Explicit --aws-disposable required');
+const root=new URL('../../',import.meta.url),local=new URL('.migration-local/',root),cfg=parse(readFileSync(new URL('aws-migration.env',local))),runtime=parse(readFileSync(new URL('rds-runtime.env',local)));
+const target=new URL(runtime.DATABASE_URL);assert(target.hostname.endsWith('.us-east-2.rds.amazonaws.com'));assert.equal(target.username,'digital_resume_service');assert.equal(target.pathname,'/postgres');assert.equal(cfg.S3_BUCKET,'digitalresume-s3');
+for(const key of Object.keys(process.env))if(/SUPABASE|^S3_|^AZURE_|^ANTHROPIC_|^TENANT_ID$|^CLIENT_ID$|^CLIENT_SECRET$|^SENDER_EMAIL$|^DATABASE_/.test(key))delete process.env[key];
+Object.assign(process.env,{DOTENV_CONFIG_PATH:fileURLToPath(new URL('no-test-env',local)),NODE_ENV:'development',AUTH_PROVIDER:'custom',STORAGE_PROVIDER:'s3',DATABASE_URL:runtime.DATABASE_URL,DATABASE_SSL_MODE:'verify-full',DATABASE_CA_CERT:readFileSync(new URL('rds-global-bundle.pem',local),'utf8'),AUTH_COOKIE_SECURE:'false',CORS_ORIGIN:'http://localhost:5181',S3_REGION:cfg.S3_REGION,S3_BUCKET:cfg.S3_BUCKET,S3_ACCESS_KEY_ID:cfg.S3_ACCESS_KEY_ID,S3_SECRET_ACCESS_KEY:cfg.S3_SECRET_ACCESS_KEY,S3_ASSET_BASE_URL:'http://localhost:4181/api/v1/assets',S3_FORCE_PATH_STYLE:'false',CRM_BASE_URL:'http://127.0.0.1:9',LOG_LEVEL:'fatal',VITE_AUTH_PROVIDER:'custom',VITE_API_BASE_URL:''});
+const {createApp}=await import('../src/app.js'),{getCustomAuthService,getCustomAuthDatabase,closeCustomAuthDatabase}=await import('../src/services/auth/authRuntime.js'),{ResumeWriteService}=await import('../src/services/resume/resumeWrite.service.js'),{storageService}=await import('../src/services/storage/storage.service.js');
+const email=`aws-local-smoke-${randomUUID()}@example.invalid`,password=`Test-A1!${randomBytes(18).toString('hex')}`;
+let server:any,vite:any,browser:any,owner:string|undefined,phase='setup';const report:any={scope:'real browser, local API and production AWS',externalProvidersCalled:false};
+const step=(name:string)=>{phase=name;console.log(JSON.stringify({phase}));};
+try{
+ step('create disposable owner');const auth=getCustomAuthService();owner=(await auth.createAccount(['admin'],{email,password})).id;
+ writeFileSync(new URL('aws-local-smoke-cleanup.json',local),JSON.stringify({owner,email}),{mode:0o600});
+ const login=await auth.login(email,password,'127.0.0.1');const job=await new ResumeWriteService(getCustomAuthDatabase(),storageService).createJobRequest(login.token,{jobTitle:'Disposable direct upload acceptance',jobDescription:'Synthetic only',requestId:randomUUID()});
+ server=await new Promise<any>((resolve,reject)=>{const s=createApp().listen(4181,'127.0.0.1',()=>resolve(s));s.once('error',reject);});
+ process.chdir(fileURLToPath(root));const {createServer}=await import('../../node_modules/vite/dist/node/index.js');vite=await createServer({root:fileURLToPath(root),server:{host:'127.0.0.1',port:5181,strictPort:true,watch:{ignored:['**/backend/**','**/.migration-local/**']},proxy:{'/api':{target:'http://127.0.0.1:4181',changeOrigin:true}}}});await vite.listen();
+ step('browser sign-in');browser=await puppeteer.launch({headless:true,protocolTimeout:600000,args:['--no-sandbox']});const page=await browser.newPage();page.setDefaultTimeout(90000);
+ page.on('console',(message:any)=>{if(message.text().startsWith('DIRECT_SMOKE_'))console.log(JSON.stringify({phase:message.text()}));});
+ await page.goto('http://localhost:5181/auth');await page.waitForSelector('input[name="email"]');await page.type('input[name="email"]',email);await page.type('input[name="password"]',password);await page.click('form button[type="submit"]');await page.waitForFunction(()=>location.pathname==='/dashboard');
+ const sizes:number[]=[];let puts=0;page.on('request',(request:any)=>{if(request.url().includes('/api/v1/uploads/'))sizes.push(Buffer.byteLength(request.postData()??''));if(request.method()==='PUT'&&new URL(request.url()).hostname==='digitalresume-s3.s3.us-east-2.amazonaws.com')puts++;});
+ step('large browser uploads');const saved=await page.evaluate(async(jobId:string)=>{
+  const {authenticatedFetch}=await import('/src/services/appAuth.ts'),{createDirectUploadClient}=await import('/src/services/directUploadClient.ts');
+  let lost=true;const upload=createDirectUploadClient(async(path:string,init?:RequestInit)=>{const response=await authenticatedFetch(path,init);if(path.endsWith('/finalize')&&response.ok&&lost){lost=false;throw Error('Simulated lost finalization response');}return response;},(path:string)=>path);
+  const pdf=new Uint8Array(6*1024*1024);pdf.set(new TextEncoder().encode('%PDF-1.7\n'));console.log('DIRECT_SMOKE_PDF_START');const resume=await upload(new File([pdf],'large-smoke.pdf',{type:'application/pdf'}),{kind:'resume',jobRequestId:jobId,originalName:'large-smoke.pdf',replace:true});console.log('DIRECT_SMOKE_PDF_DONE');
+  const video=new Uint8Array(50*1024*1024);video.set([0x1a,0x45,0xdf,0xa3]);console.log('DIRECT_SMOKE_RECORDING_START');const recording=await upload(new Blob([video],{type:'video/webm'}),{kind:'recording',jobRequestId:jobId,requestId:crypto.randomUUID(),expectedRef:null,durationSeconds:12});console.log('DIRECT_SMOKE_RECORDING_DONE');
+  const workspace=await(await authenticatedFetch('/api/v1/workspace')).json();return {resume,recording,credits:workspace.data.credits};
+ },job.id);
+ assert.equal(saved.recording.credits,2);assert.equal(saved.credits,2);assert.equal(puts,2);assert(sizes.length>=5&&Math.max(...sizes)<16384);
+ step('delivery verification');const pdf=await fetch('http://localhost:4181/api/v1/public/pdf?url='+encodeURIComponent(saved.resume.resumeUrl));assert.equal(pdf.status,200);assert.equal((await pdf.arrayBuffer()).byteLength,6*1024*1024);const video=await fetch(saved.recording.videoUrl,{headers:{Range:'bytes=0-3'}});assert.equal(video.status,206);assert.deepEqual(Buffer.from(await video.arrayBuffer()),Buffer.from([0x1a,0x45,0xdf,0xa3]));
+ report.ok=true;report.pdfBytes=6*1024*1024;report.recordingBytes=50*1024*1024;report.browserStoragePuts=puts;report.maxApiRequestBytes=Math.max(...sizes);report.creditDeductedOnce=true;report.lostFinalizationResponseRecovered=true;
+}catch(error:any){report.ok=false;report.phase=phase;report.code=error.code??error.name;report.message=String(error.message??'').replace(/https?:\/\/[^\s]+/g,'<url>').slice(0,200);process.exitCode=1;}
+finally{
+ await browser?.close();await vite?.close();if(server)await new Promise<void>(resolve=>server.close(()=>resolve()));await closeCustomAuthDatabase();
+ if(owner){step('cleanup disposable data');const clean=spawnSync(process.execPath,['--import','tsx','scripts/migration/cleanup-upload-smoke.mts','--cleanup-last-smoke'],{cwd:fileURLToPath(new URL('backend/',root)),encoding:'utf8',timeout:120000});report.cleanupSucceeded=clean.status===0;if(clean.status!==0)process.exitCode=1;else{report.cleanup=JSON.parse(clean.stdout.trim());}}
+ writeFileSync(new URL('direct-uploads/aws-browser-acceptance.json',local),JSON.stringify(report,null,2),{mode:0o600});console.log(JSON.stringify(report));process.exit(process.exitCode??0);
+}

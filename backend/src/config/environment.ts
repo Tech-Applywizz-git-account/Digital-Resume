@@ -18,6 +18,7 @@ export interface Environment {
     s3Endpoint:string;
     s3ForcePathStyle:boolean;
     s3AssetBaseUrl:string;
+    s3AssetSourceBaseUrl:string;
     s3BucketMapping:string;
     storageAllowedSourceOrigins:string;
     port: number;
@@ -114,8 +115,9 @@ export const environment: Environment = {
     s3Endpoint:optionalEnv('S3_ENDPOINT',''),
     s3ForcePathStyle:optionalEnv('S3_FORCE_PATH_STYLE','false')==='true',
     s3AssetBaseUrl:optionalEnv('S3_ASSET_BASE_URL',''),
+    s3AssetSourceBaseUrl:optionalEnv('S3_ASSET_SOURCE_BASE_URL',''),
     s3BucketMapping:optionalEnv('S3_BUCKET_MAPPING',''),
-    storageAllowedSourceOrigins:optionalEnv('STORAGE_ALLOWED_SOURCE_ORIGINS','https://applywizz-prod.s3.us-east-2.amazonaws.com'),
+    storageAllowedSourceOrigins:optionalEnv('STORAGE_ALLOWED_SOURCE_ORIGINS','https://applywizz-prod.s3.us-east-2.amazonaws.com,https://applywizz-prod-v2.s3.us-east-2.amazonaws.com'),
     port: optionalEnvInt('PORT', 4000),
     logLevel: optionalEnv('LOG_LEVEL', 'info'),
 

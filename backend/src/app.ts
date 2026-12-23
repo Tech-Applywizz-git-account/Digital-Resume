@@ -17,6 +17,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 import { apiRouter } from './routes/index.js';
 import { environment } from './config/environment.js';
 import { isAllowedAuthOrigin } from './middleware/customSession.js';
+import {developmentAssetValues} from './services/storage/developmentAssetUrls.js';
 
 export function createApp(): express.Application {
     const app = express();
@@ -48,6 +49,14 @@ export function createApp(): express.Application {
 
     // ── Rate Limiting ──────────────────────────────────────────────
     app.use(rateLimit);
+
+    if(environment.nodeEnv==='development'&&environment.s3AssetSourceBaseUrl){
+        app.use((_req,res,next)=>{
+            const json=res.json.bind(res);
+            res.json=body=>json(developmentAssetValues(body,environment.s3AssetSourceBaseUrl,environment.s3AssetBaseUrl));
+            next();
+        });
+    }
 
     // ── Health Check ───────────────────────────────────────────────
     app.get('/health', (_req, res) => {

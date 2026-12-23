@@ -9,7 +9,7 @@ function s3Storage(){
   if(environment.nodeEnv==='production')for(const raw of [environment.s3AssetBaseUrl,environment.s3Endpoint].filter(Boolean)){if(!raw.startsWith('https://'))throw new AppError(503,'S3_CONFIG','Production storage endpoints require HTTPS.');}
   if(Boolean(environment.s3AccessKeyId)!==Boolean(environment.s3SecretAccessKey)||(environment.s3SessionToken&&!environment.s3AccessKeyId))throw new AppError(503,'S3_CONFIG','Provide both storage credential values or use the IAM provider chain.');
   const credentials=environment.s3AccessKeyId?{accessKeyId:environment.s3AccessKeyId,secretAccessKey:environment.s3SecretAccessKey,...(environment.s3SessionToken?{sessionToken:environment.s3SessionToken}:{})}:undefined;
-  s3=new S3StorageService({region:environment.s3Region,bucket:environment.s3Bucket,endpoint:environment.s3Endpoint||undefined,forcePathStyle:environment.s3ForcePathStyle,assetBaseUrl:environment.s3AssetBaseUrl,mapping,credentials,allowedSourceOrigins:environment.storageAllowedSourceOrigins.split(',').map(s=>s.trim()).filter(Boolean)});
+  s3=new S3StorageService({region:environment.s3Region,bucket:environment.s3Bucket,endpoint:environment.s3Endpoint||undefined,forcePathStyle:environment.s3ForcePathStyle,assetBaseUrl:environment.s3AssetBaseUrl,developmentSourceBaseUrl:environment.nodeEnv==='development'?environment.s3AssetSourceBaseUrl:undefined,mapping,credentials,allowedSourceOrigins:environment.storageAllowedSourceOrigins.split(',').map(s=>s.trim()).filter(Boolean)});
  }return s3;
 }
 export class StorageService{
@@ -18,6 +18,8 @@ export class StorageService{
  getRecordingBucket(isCrm:boolean){return isCrm?'CRM_users_recordings':'recordings';}
  uploadFile(bucket:string,path:string,file:Buffer,contentType:string){return s3Storage().uploadFile(bucket,path,file,contentType);}
  removeFile(bucket:string,path:string){return s3Storage().removeFile(bucket,path);}
+ authorizeDirectUpload(bucket:string,path:string,size:number,type:string,checksum:string){return s3Storage().authorizeDirectUpload(bucket,path,size,type,checksum);}
+ readDirectUpload(bucket:string,path:string,size:number,type:string,checksum:string){return s3Storage().readDirectUpload(bucket,path,size,type,checksum);}
  signedDownloadUrl(bucket:string,path:string,expires=3600){return s3Storage().signedDownloadUrl(bucket,path,expires);}
  publicDownloadUrl(bucket:string,path:string,head=false){return s3Storage().publicDownloadUrl(bucket,path,head);}
  requireSourceUrl(path:string){return s3Storage().requireSourceUrl(path);}
