@@ -458,13 +458,22 @@ const CareerIdentityPage: React.FC = () => {
     const handleGoogleWallet = async () => {
         if (!castIdParam)
             return;
+        // Open synchronously in the user-gesture turn so browsers don't block it after await.
+        const popup = window.open('', '_blank');
         try {
             setWalletActionLoading('google');
             trackClaritySmartEvent('wallet_google_click');
             const saveUrl = await fetchGoogleWalletUrl(castIdParam);
-            window.open(saveUrl, '_blank', 'noopener,noreferrer');
+            if (popup) {
+                popup.opener = null;
+                popup.location.href = saveUrl;
+            }
+            else {
+                window.open(saveUrl, '_blank', 'noopener,noreferrer');
+            }
         }
         catch {
+            popup?.close();
             setShowWalletUnavailable(true);
             setTimeout(() => setShowWalletUnavailable(false), 3000);
         }
