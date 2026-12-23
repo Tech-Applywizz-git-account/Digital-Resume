@@ -16,7 +16,6 @@
  *   - Microsoft Clarity integration (heatmaps, click tracking, session recordings,
  *     scroll depth) — a separate script/config concern, not a data model
  */
-
 export interface EngagementMetrics {
     totalProfileViews: number;
     uniqueVisitors: number;

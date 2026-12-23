@@ -1,0 +1,4 @@
+import {afterEach,expect,it,vi} from 'vitest';
+afterEach(()=>{vi.unstubAllEnvs();vi.resetModules();});
+it('loads the custom frontend without Supabase settings and fails closed on accidental legacy SDK access',async()=>{vi.stubEnv('VITE_AUTH_PROVIDER','custom');vi.stubEnv('VITE_SUPABASE_URL','');vi.stubEnv('VITE_SUPABASE_ANON_KEY','');vi.resetModules();const module=await import('../../src/integrations/supabase/client');expect(()=>module.supabase.from('profiles')).toThrow(/custom/i);});
+it('retains legacy configuration validation when Supabase mode is selected',async()=>{vi.stubEnv('VITE_AUTH_PROVIDER','supabase');vi.stubEnv('VITE_SUPABASE_URL','');vi.stubEnv('VITE_SUPABASE_ANON_KEY','');vi.resetModules();await expect(import('../../src/integrations/supabase/client')).rejects.toThrow(/Missing Supabase/);});

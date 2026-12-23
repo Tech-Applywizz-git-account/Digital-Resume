@@ -1,0 +1,23 @@
+import { supabase } from '../integrations/supabase/client';
+import { apiUrl, API_BASE_URL } from '../lib/apiBase';
+import { createBrowserAuthClient } from './browserAuthClient';
+
+// Staged cutover: leave existing deployments on their current provider until all
+// direct browser database/storage dependencies have been converted and tested.
+export const usesCustomAuth = import.meta.env.VITE_AUTH_PROVIDER === 'custom';
+export const browserAuth = createBrowserAuthClient(apiUrl);
+
+/** Existing backend API calls can use cookies without fabricating a Supabase token. */
+export async function authenticatedFetch(input: string,init: RequestInit={}): Promise<Response> {
+  if(usesCustomAuth) {
+    const path=API_BASE_URL && input.startsWith(API_BASE_URL+'/api/v1/') ? input.slice(API_BASE_URL.length) : input;
+    return browserAuth.fetch(path,init);
+  }
+  const headers=new Headers(init.headers);
+  if(!headers.has('Authorization')){
+    const {data:{session}}=await supabase.auth.getSession();
+    if(!session?.access_token)throw new Error('Sign in to continue.');
+    headers.set('Authorization',`Bearer ${session.access_token}`);
+  }
+  return fetch(input,{...init,headers});
+}

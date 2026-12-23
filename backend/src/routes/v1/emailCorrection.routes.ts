@@ -1,0 +1,4 @@
+import {Router} from 'express';import {z} from 'zod';import {checkAuthOrigin,type AuthHttpOptions} from '../../middleware/customSession.js';import {asyncHandler} from '../../middleware/asyncHandler.js';import {ValidationError} from '../../types/errors.js';import type {EmailCorrectionService} from '../../services/auth/emailCorrection.service.js';
+export function createEmailCorrectionRouter(service:()=>EmailCorrectionService,options:AuthHttpOptions){const router=Router();router.post('/',asyncHandler(async(req,res)=>{
+ checkAuthOrigin(req,options);const input=z.object({awlId:z.string().min(1).max(200),phoneNumber:z.string().min(1).max(100),newEmail:z.string().email().max(254)}).strict().safeParse(req.body);if(!input.success)throw new ValidationError(input.error.flatten());res.set('Cache-Control','no-store');res.json({data:await service().correct(input.data,req.ip||'unknown')});
+}));return router;}

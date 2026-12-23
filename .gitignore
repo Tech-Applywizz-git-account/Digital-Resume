@@ -37,3 +37,13 @@ supabase_backup_fixed.sql
 *.node_modules
 *.md
 .vercel
+
+# Current migration plan
+!IMPLEMENTATION_PLAN.md
+!backend/migrations/auth/*.sql
+!docs/migration/*.md
+!docs/migration/sql/*.sql
+!docs/migration/sql/rds/*.sql
+
+# Local dev cutover schema snapshots (may contain private function definitions)
+.migration-local/

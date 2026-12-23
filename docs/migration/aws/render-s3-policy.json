@@ -1,0 +1,22 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DigitalResumeAssetObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::digitalresume-s3/resumes/*",
+        "arn:aws:s3:::digitalresume-s3/recordings/*",
+        "arn:aws:s3:::digitalresume-s3/CRM_users_resumes/*",
+        "arn:aws:s3:::digitalresume-s3/CRM_users_recordings/*",
+        "arn:aws:s3:::digitalresume-s3/wallet-cards/*",
+        "arn:aws:s3:::digitalresume-s3/career-identity-submissions/*"
+      ]
+    }
+  ]
+}

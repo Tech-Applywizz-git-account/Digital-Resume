@@ -7,11 +7,7 @@ import { tap2Provider } from './providers/tap2/tap2.service.js';
 import { googleWalletService } from './providers/google/googleWallet.service.js';
 import { googleBannerService } from './providers/google/googleBanner.service.js';
 import { applePassAssetsService } from './providers/apple/applePassAssets.service.js';
-import {
-    assertWalletAccess,
-    loadWalletCardData,
-    publicCareerIdentityUrl,
-} from './walletProfile.js';
+import {publicCareerIdentityUrl} from './walletMetadata.js';
 import type { WalletCardData, WalletProvider, WalletProviderType } from './wallet.types.js';
 
 export type { WalletProvider, WalletProviderType } from './wallet.types.js';
@@ -60,6 +56,10 @@ export interface AppleWalletCredentials {
 }
 
 class WalletService {
+    private async metadata(castId:string,authenticatedUserId?:string,provided?:WalletCardData){
+        if(!provided)throw new Error('Wallet metadata must be resolved by the authorized SQL service.');return provided;
+    }
+
     private loadCredentials(): AppleWalletCredentials | null {
         const passTypeIdentifier = process.env.APPLE_PASS_TYPE_IDENTIFIER;
         const teamIdentifier = process.env.APPLE_TEAM_IDENTIFIER;
@@ -85,36 +85,32 @@ class WalletService {
         return !!this.loadCredentials();
     }
 
-    async generateVisualCard(castId: string, authenticatedUserId?: string): Promise<{ buffer: Buffer; data: WalletCardData }> {
-        const { record, userId } = await assertWalletAccess(castId, authenticatedUserId);
-        const data = await loadWalletCardData(castId, record, userId);
+    async generateVisualCard(castId: string, authenticatedUserId?: string, provided?:WalletCardData): Promise<{ buffer: Buffer; data: WalletCardData }> {
+        const data = await this.metadata(castId, authenticatedUserId, provided);
         const buffer = await neatpassProvider.generateCard(data);
         return { buffer, data };
     }
 
-    async generateGoogleSaveUrl(castId: string, authenticatedUserId?: string): Promise<string> {
+    async generateGoogleSaveUrl(castId: string, authenticatedUserId?: string, provided?:WalletCardData): Promise<string> {
         if (!googleWalletService.isAvailable()) {
             throw new Error(googleWalletService.getUnavailableMessage());
         }
-        const { record, userId } = await assertWalletAccess(castId, authenticatedUserId);
-        const data = await loadWalletCardData(castId, record, userId);
+        const data = await this.metadata(castId, authenticatedUserId, provided);
         return googleWalletService.createSaveUrl(data);
     }
 
-    async generateGoogleBanner(castId: string, authenticatedUserId?: string): Promise<Buffer> {
-        const { record, userId } = await assertWalletAccess(castId, authenticatedUserId);
-        const data = await loadWalletCardData(castId, record, userId);
+    async generateGoogleBanner(castId: string, authenticatedUserId?: string, provided?:WalletCardData): Promise<Buffer> {
+        const data = await this.metadata(castId, authenticatedUserId, provided);
         return googleBannerService.generateBanner(data);
     }
 
-    async generatePass(castId: string, authenticatedUserId?: string): Promise<Buffer> {
+    async generatePass(castId: string, authenticatedUserId?: string, provided?:WalletCardData): Promise<Buffer> {
         const credentials = this.loadCredentials();
         if (!credentials) {
             throw new Error('Apple Wallet pass generation is not configured. Missing PassKit credentials.');
         }
 
-        const { record, userId } = await assertWalletAccess(castId, authenticatedUserId);
-        const data = await loadWalletCardData(castId, record, userId);
+        const data = await this.metadata(castId, authenticatedUserId, provided);
         const {
             stripPng,
             strip2xPng,

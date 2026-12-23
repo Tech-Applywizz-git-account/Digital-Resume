@@ -98,7 +98,8 @@ serve(async (req) => {
         const supabaseUrl = Deno.env.get("SUPABASE_URL");
         const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
         const crmSupabaseUrl = "https://mrsmhqgdwjopasnpohwu.supabase.co";
-        const crmSupabaseKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1yc21ocWdkd2pvcGFzbnBvaHd1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTE0NDcwNTAsImV4cCI6MjA2NzAyMzA1MH0.gT89NQPLbOQi0B5P0lT6PKqbH-7TMXBmA8IXrGtkT8o";
+        const crmSupabaseKey = Deno.env.get("CRM_SUPABASE_SERVICE_ROLE_KEY");
+    if (!crmSupabaseKey) throw new Error("CRM_SUPABASE_SERVICE_ROLE_KEY is required");
 
         if (!supabaseUrl || !supabaseServiceKey) {
             throw new Error("Missing Supabase credentials");

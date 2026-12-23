@@ -1,58 +1,36 @@
+import { useAuth } from '../contexts/AuthContext';
 import { resolveSignedInDestination } from '../services/signInDestination';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { supabase } from '../integrations/supabase/client';
-import {
-    Eye,
-    EyeOff,
-    ArrowLeft,
-    ArrowRight,
-    Loader2,
-    AlertCircle
-} from 'lucide-react';
-
+import { Eye, EyeOff, ArrowLeft, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 export default function DigitalResumeLogin() {
+    const { login } = useAuth();
     const navigate = useNavigate();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
-
     const handleLogin = async (e: React.FormEvent) => {
         e.preventDefault();
         setLoading(true);
         setError(null);
-
         try {
             const normalizedEmail = email.trim().toLowerCase();
-
-            const { data, error: authError } = await supabase.auth.signInWithPassword({
-                email: normalizedEmail,
-                password: password,
-            });
-
-            if (authError) {
-                if (authError.message.toLowerCase().includes('invalid login credentials')) {
-                    throw new Error('Invalid email or password.');
-                }
-                if (authError.message.includes('Email not confirmed')) {
-                    throw new Error('Your email is not confirmed. Please check your inbox for a verification link.');
-                }
-                throw authError;
+            {
+                await login(normalizedEmail, password);
+                navigate(await resolveSignedInDestination(), { replace: true });
+                return;
             }
-
-            if (!data.session) throw new Error('Sign in to continue.');
-            navigate(await resolveSignedInDestination(data.session), { replace: true });
-        } catch (err: any) {
+        }
+        catch (err: any) {
             setError(err.message);
-        } finally {
+        }
+        finally {
             setLoading(false);
         }
     };
-
-    return (
-        <div className="min-h-screen bg-[#f3f7fb] flex items-center justify-center p-6 font-sans">
+    return (<div className="min-h-screen bg-[#f3f7fb] flex items-center justify-center p-6 font-sans">
         <div className="w-full max-w-[480px] bg-white rounded-3xl shadow-[0_10px_40px_rgba(0,0,0,0.04)] border border-slate-100 p-6 sm:p-10 md:p-14">
                 {/* Header Section */}
                 <div className="text-center mb-10">
@@ -70,73 +48,41 @@ export default function DigitalResumeLogin() {
 
                 {/* Form Group */}
                 <form onSubmit={handleLogin} className="space-y-6">
-                    {error && (
-                        <div className="bg-rose-50 border border-rose-100 text-rose-600 p-4 rounded-xl text-sm flex gap-3 items-center animate-in fade-in duration-300">
-                            <AlertCircle className="w-5 h-5 flex-shrink-0" />
+                    {error && (<div className="bg-rose-50 border border-rose-100 text-rose-600 p-4 rounded-xl text-sm flex gap-3 items-center animate-in fade-in duration-300">
+                            <AlertCircle className="w-5 h-5 flex-shrink-0"/>
                             <p className="font-medium text-[13px]">{error}</p>
-                        </div>
-                    )}
+                        </div>)}
 
                     <div className="space-y-2">
                         <label className="block text-sm font-bold text-[#334155] ml-1">Admin Email Address</label>
-                        <input
-                            type="email"
-                            required
-                            placeholder="Enter your admin email"
-                            className="w-full bg-white border border-slate-200 text-slate-900 px-4 py-4 rounded-xl focus:border-[#0B4F6C] focus:ring-4 focus:ring-[#0B4F6C]/5 outline-none transition-all placeholder:text-slate-400 font-medium"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value.toLowerCase())}
-                        />
+                        <input type="email" required placeholder="Enter your admin email" className="w-full bg-white border border-slate-200 text-slate-900 px-4 py-4 rounded-xl focus:border-[#0B4F6C] focus:ring-4 focus:ring-[#0B4F6C]/5 outline-none transition-all placeholder:text-slate-400 font-medium" value={email} onChange={(e) => setEmail(e.target.value.toLowerCase())}/>
                     </div>
 
                     <div className="space-y-2">
                         <label className="block text-sm font-bold text-[#334155] ml-1">Secure Password</label>
                         <div className="relative">
-                            <input
-                                type={showPassword ? "text" : "password"}
-                                required
-                                placeholder="Enter your password"
-                                className="w-full bg-white border border-slate-200 text-slate-900 px-4 py-4 pr-12 rounded-xl focus:border-[#0B4F6C] focus:ring-4 focus:ring-[#0B4F6C]/5 outline-none transition-all placeholder:text-slate-400 font-medium"
-                                value={password}
-                                onChange={(e) => setPassword(e.target.value)}
-                            />
-                            <button
-                                type="button"
-                                onClick={() => setShowPassword(!showPassword)}
-                                className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
-                            >
-                                {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                            <input type={showPassword ? "text" : "password"} required placeholder="Enter your password" className="w-full bg-white border border-slate-200 text-slate-900 px-4 py-4 pr-12 rounded-xl focus:border-[#0B4F6C] focus:ring-4 focus:ring-[#0B4F6C]/5 outline-none transition-all placeholder:text-slate-400 font-medium" value={password} onChange={(e) => setPassword(e.target.value)}/>
+                            <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors">
+                                {showPassword ? <EyeOff className="w-5 h-5"/> : <Eye className="w-5 h-5"/>}
                             </button>
                         </div>
                     </div>
 
-                    <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full bg-[#0f172a] text-white py-4 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-[#1e293b] active:scale-[0.98] transition-all mt-4"
-                    >
-                        {loading ? (
-                            <Loader2 className="w-5 h-5 animate-spin" />
-                        ) : (
-                            <>
+                    <button type="submit" disabled={loading} className="w-full bg-[#0f172a] text-white py-4 rounded-xl font-bold flex items-center justify-center gap-2 hover:bg-[#1e293b] active:scale-[0.98] transition-all mt-4">
+                        {loading ? (<Loader2 className="w-5 h-5 animate-spin"/>) : (<>
                                 Sign In to Dashboard
-                                <ArrowRight className="w-4 h-4" />
-                            </>
-                        )}
+                                <ArrowRight className="w-4 h-4"/>
+                            </>)}
                     </button>
                 </form>
 
                 {/* Footer */}
                 <div className="mt-10 text-center">
-                    <button
-                        onClick={() => navigate('/')}
-                        className="text-slate-500 hover:text-slate-800 text-sm font-bold flex items-center justify-center gap-2 mx-auto transition-colors"
-                    >
-                        <ArrowLeft className="w-4 h-4" />
+                    <button onClick={() => navigate('/')} className="text-slate-500 hover:text-slate-800 text-sm font-bold flex items-center justify-center gap-2 mx-auto transition-colors">
+                        <ArrowLeft className="w-4 h-4"/>
                         Back to Home
                     </button>
                 </div>
             </div>
-        </div>
-    );
+        </div>);
 }

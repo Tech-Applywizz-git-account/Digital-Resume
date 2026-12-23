@@ -1,7 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
-
-const { from } = vi.hoisted(() => ({ from: vi.fn() }));
-vi.mock('../src/config/database.js', () => ({ getDatabase: () => ({ from }) }));
+import { describe, expect, it } from 'vitest';
 
 import { getBusinessOverview } from '../src/services/admin/businessOverview.service.js';
 
@@ -34,15 +31,12 @@ describe('Business Overview', () => {
             }],
             career_identity_submissions: [{ project_id: 'project', submitted_at: today, published_at: today }],
         };
-        from.mockImplementation((table: string) => ({
-            select: () => ({ order: () => ({ range: async () => ({ data: tables[table] }) }) }),
-        }));
-
-        const result = await getBusinessOverview();
+        const result = await getBusinessOverview(async table=>tables[table] as Record<string,any>[]);
         expect(result.totals).toEqual({ total: 4, digitalResume: 3, careerIdentity: 1, clarityActive: 1 });
         expect(result.digitalResume).toEqual({ noResume: 1, incomplete: 1, completed: 1 });
         expect(result.delivery).toEqual({ notSubmitted: 0, awaitingPublication: 0, published: 1, pendingUpdates: 1 });
         expect(result.activity.firstPublications).toBe(1);
         expect(result.credits).toEqual({ remaining: 2, accountsWithBalance: 1 });
+
     });
 });

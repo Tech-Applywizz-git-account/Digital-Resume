@@ -285,7 +285,7 @@ export async function callApplyWizardParser(fileBuffer: Buffer, fileName: string
     console.log(`[ResumeParser] Calling parser at: ${parserUrl} for ${fileName} (${fileBuffer.length} bytes)`);
 
     const formData = new FormData();
-    const blob = new Blob([fileBuffer], { type: 'application/pdf' });
+    const blob = new Blob([new Uint8Array(fileBuffer)], { type: 'application/pdf' });
     formData.append('file', blob, fileName || 'resume.pdf');
 
     const controller = new AbortController();

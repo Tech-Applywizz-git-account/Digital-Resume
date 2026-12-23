@@ -1,148 +1,127 @@
+import { authenticatedFetch, browserAuth } from '../services/appAuth';
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Navigate } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import { User, Mail, Phone, MapPin, Briefcase, Save, Menu } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../integrations/supabase/client';
 import { apiUrl } from '../lib/apiBase';
-
 export default function Profile() {
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  const [formData, setFormData] = useState({
-    firstName: '',
-    lastName: '',
-    email: user?.email || '',
-    phone: '',
-    location: '',
-    jobTitle: '',
-    company: '',
-    bio: ''
-  });
-
-  const handleLogout = () => {
-    navigate('/');
-  };
-
-  useEffect(() => {
-    fetchUserProfile();
-  }, [user]);
-
-  const fetchUserProfile = async () => {
-    if (!user?.id) return;
-
-    try {
-      setLoading(true);
-
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      if (!token) throw new Error('No session token available');
-
-      const response = await fetch(apiUrl('/api/v1/profile'), {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) throw new Error('Failed to fetch profile');
-
-      const result = await response.json();
-      const profile = result.data;
-
-      setFormData({
-        firstName: profile.first_name || '',
-        lastName: profile.last_name || '',
-        email: profile.email || user?.email || '',
-        phone: profile.phone || '',
-        location: profile.location || '',
-        jobTitle: profile.job_title || '',
-        company: profile.company || '',
-        bio: profile.bio || ''
-      });
-    } catch (error: any) {
-      console.error('Error fetching user profile:', error);
-      alert('Failed to load profile data: ' + (error.message || 'Unknown error'));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value
+    const navigate = useNavigate();
+    const { user, initializing } = useAuth();
+    const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [formData, setFormData] = useState({
+        firstName: '',
+        lastName: '',
+        email: user?.email || '',
+        phone: '',
+        location: '',
+        jobTitle: '',
+        company: '',
+        bio: ''
     });
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!user?.id) return;
-
-    try {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
-
-      if (!token) throw new Error('No session token available');
-
-      const response = await fetch(apiUrl('/api/v1/profile'), {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          firstName: formData.firstName,
-          lastName: formData.lastName,
-          phone: formData.phone,
-          location: formData.location,
-          jobTitle: formData.jobTitle,
-          company: formData.company,
-          bio: formData.bio,
-        }),
-      });
-
-      if (!response.ok) throw new Error('Failed to update profile');
-
-      alert('Profile updated successfully!');
-    } catch (error: any) {
-      console.error('Error updating profile:', error);
-      alert('Failed to update profile: ' + (error.message || 'Unknown error'));
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-white flex">
+    const handleLogout = () => { navigate('/'); };
+    useEffect(() => {
+        const controller = new AbortController();
+        void fetchUserProfile(controller.signal);
+        return () => controller.abort();
+    }, [user?.id, initializing]);
+    const fetchUserProfile = async (signal?: AbortSignal) => {
+        if (!user?.id) {
+            if (!initializing)
+                setLoading(false);
+            return;
+        }
+        try {
+            setLoading(true);
+            const response = await authenticatedFetch(apiUrl('/api/v1/profile'), { signal });
+            const result = await response.json();
+            if (!response.ok)
+                throw new Error(result?.error?.message || 'Failed to fetch profile');
+            if (signal?.aborted)
+                return;
+            const profile = result.data;
+            if (profile.id !== user.id)
+                throw new Error('Account changed; reload the page before editing.');
+            setFormData({
+                firstName: profile.first_name || '',
+                lastName: profile.last_name || '',
+                email: profile.email || user?.email || '',
+                phone: profile.phone || '',
+                location: profile.location || '',
+                jobTitle: profile.job_title || '',
+                company: profile.company || '',
+                bio: profile.bio || ''
+            });
+        }
+        catch (error: any) {
+            if (signal?.aborted)
+                return;
+            console.error('Error fetching user profile:', error);
+            alert('Failed to load profile data: ' + (error.message || 'Unknown error'));
+        }
+        finally {
+            if (!signal?.aborted)
+                setLoading(false);
+        }
+    };
+    const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        setFormData({
+            ...formData,
+            [e.target.name]: e.target.value
+        });
+    };
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!user?.id)
+            return;
+        try {
+            if ((await browserAuth.session())?.id !== user.id)
+                throw new Error('Account changed; reload the page before editing.');
+            const response = await authenticatedFetch(apiUrl('/api/v1/profile'), {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    firstName: formData.firstName,
+                    lastName: formData.lastName,
+                    phone: formData.phone,
+                    location: formData.location,
+                    jobTitle: formData.jobTitle,
+                    company: formData.company,
+                    bio: formData.bio,
+                }),
+            });
+            if (!response.ok) {
+                const body = await response.json().catch(() => null);
+                throw new Error(body?.error?.message || 'Failed to update profile');
+            }
+            alert('Profile updated successfully!');
+        }
+        catch (error: any) {
+            console.error('Error updating profile:', error);
+            alert('Failed to update profile: ' + (error.message || 'Unknown error'));
+        }
+    };
+    if (!initializing && !user)
+        return <Navigate to="/auth" replace/>;
+    if (loading || (initializing)) {
+        return (<div className="min-h-screen bg-white flex">
         {/* Mobile sidebar overlay */}
-        {sidebarOpen && (
-          <div
-            className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
-            onClick={() => setSidebarOpen(false)}
-          ></div>
-        )}
+        {sidebarOpen && (<div className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)}></div>)}
 
         {/* Sidebar */}
-        <div
-          className={`fixed lg:static inset-y-0 left-0 z-50 w-auto transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-            } lg:translate-x-0 transition-transform duration-300 ease-in-out`}
-        >
-          <Sidebar userEmail={user?.email || ''} onLogout={handleLogout} />
+        <div className={`fixed lg:static inset-y-0 left-0 z-50 w-auto transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 transition-transform duration-300 ease-in-out`}>
+          <Sidebar userEmail={user?.email || ''} onLogout={handleLogout}/>
         </div>
 
         {/* Main content */}
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Top bar for mobile */}
           <div className="lg:hidden flex items-center justify-between p-4 bg-white border-b border-gray-200">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="p-2 rounded-md text-gray-700 hover:bg-gray-100 focus:outline-none"
-            >
-              <Menu className="h-6 w-6" />
+            <button onClick={() => setSidebarOpen(true)} className="p-2 rounded-md text-gray-700 hover:bg-gray-100 focus:outline-none">
+              <Menu className="h-6 w-6"/>
             </button>
             <div className="font-bold text-xl text-[#0B4F6C]">careercast</div>
             <div className="w-10"></div> {/* Spacer for alignment */}
@@ -155,37 +134,23 @@ export default function Profile() {
             </div>
           </main>
         </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-screen bg-white flex">
+      </div>);
+    }
+    return (<div className="min-h-screen bg-white flex">
       {/* Mobile sidebar overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        ></div>
-      )}
+      {sidebarOpen && (<div className="fixed inset-0 bg-black bg-opacity-50 z-40 lg:hidden" onClick={() => setSidebarOpen(false)}></div>)}
 
       {/* Sidebar */}
-      <div
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-auto transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-          } lg:translate-x-0 transition-transform duration-300 ease-in-out`}
-      >
-        <Sidebar userEmail={user?.email || ''} onLogout={handleLogout} />
+      <div className={`fixed lg:static inset-y-0 left-0 z-50 w-auto transform ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'} lg:translate-x-0 transition-transform duration-300 ease-in-out`}>
+        <Sidebar userEmail={user?.email || ''} onLogout={handleLogout}/>
       </div>
 
       {/* Main content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top bar for mobile */}
         <div className="lg:hidden flex items-center justify-between p-4 bg-white border-b border-gray-200">
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="p-2 rounded-md text-gray-700 hover:bg-gray-100 focus:outline-none"
-          >
-            <Menu className="h-6 w-6" />
+          <button onClick={() => setSidebarOpen(true)} className="p-2 rounded-md text-gray-700 hover:bg-gray-100 focus:outline-none">
+            <Menu className="h-6 w-6"/>
           </button>
           <div className="font-bold text-xl text-[#0B4F6C]">careercast</div>
           <div className="w-10"></div> {/* Spacer for alignment */}
@@ -220,14 +185,8 @@ export default function Profile() {
                       First Name
                     </label>
                     <div className="relative">
-                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400" />
-                      <input
-                        type="text"
-                        name="firstName"
-                        value={formData.firstName}
-                        onChange={handleChange}
-                        className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"
-                      />
+                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400"/>
+                      <input type="text" name="firstName" value={formData.firstName} onChange={handleChange} className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"/>
                     </div>
                   </div>
 
@@ -236,14 +195,8 @@ export default function Profile() {
                       Last Name
                     </label>
                     <div className="relative">
-                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400" />
-                      <input
-                        type="text"
-                        name="lastName"
-                        value={formData.lastName}
-                        onChange={handleChange}
-                        className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"
-                      />
+                      <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400"/>
+                      <input type="text" name="lastName" value={formData.lastName} onChange={handleChange} className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"/>
                     </div>
                   </div>
                 </div>
@@ -253,15 +206,9 @@ export default function Profile() {
                     Email Address
                   </label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400" />
-                    <input
-                      type="email"
-                      name="email"
-                      value={formData.email}
-                      onChange={handleChange}
-                      disabled // Email is disabled as requested
-                      className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all bg-gray-100 text-sm sm:text-base"
-                    />
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400"/>
+                    <input type="email" name="email" value={formData.email} onChange={handleChange} disabled // Email is disabled as requested
+     className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all bg-gray-100 text-sm sm:text-base"/>
                   </div>
                 </div>
 
@@ -271,14 +218,8 @@ export default function Profile() {
                       Phone Number
                     </label>
                     <div className="relative">
-                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400" />
-                      <input
-                        type="tel"
-                        name="phone"
-                        value={formData.phone}
-                        onChange={handleChange}
-                        className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"
-                      />
+                      <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400"/>
+                      <input type="tel" name="phone" value={formData.phone} onChange={handleChange} className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"/>
                     </div>
                   </div>
 
@@ -287,14 +228,8 @@ export default function Profile() {
                       Location
                     </label>
                     <div className="relative">
-                      <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400" />
-                      <input
-                        type="text"
-                        name="location"
-                        value={formData.location}
-                        onChange={handleChange}
-                        className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"
-                      />
+                      <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400"/>
+                      <input type="text" name="location" value={formData.location} onChange={handleChange} className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"/>
                     </div>
                   </div>
                 </div>
@@ -305,14 +240,8 @@ export default function Profile() {
                       Job Title
                     </label>
                     <div className="relative">
-                      <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400" />
-                      <input
-                        type="text"
-                        name="jobTitle"
-                        value={formData.jobTitle}
-                        onChange={handleChange}
-                        className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"
-                      />
+                      <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400"/>
+                      <input type="text" name="jobTitle" value={formData.jobTitle} onChange={handleChange} className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"/>
                     </div>
                   </div>
 
@@ -321,14 +250,8 @@ export default function Profile() {
                       Company
                     </label>
                     <div className="relative">
-                      <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400" />
-                      <input
-                        type="text"
-                        name="company"
-                        value={formData.company}
-                        onChange={handleChange}
-                        className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"
-                      />
+                      <Briefcase className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 sm:w-5 sm:h-5 text-gray-400"/>
+                      <input type="text" name="company" value={formData.company} onChange={handleChange} className="w-full pl-9 sm:pl-10 pr-3 py-2 sm:pr-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all text-sm sm:text-base"/>
                     </div>
                   </div>
                 </div>
@@ -337,21 +260,12 @@ export default function Profile() {
                   <label className="block text-sm font-semibold text-gray-700 mb-2">
                     Bio
                   </label>
-                  <textarea
-                    name="bio"
-                    value={formData.bio}
-                    onChange={handleChange}
-                    rows={3}
-                    className="w-full px-3 py-2 sm:px-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all resize-none text-sm sm:text-base"
-                  />
+                  <textarea name="bio" value={formData.bio} onChange={handleChange} rows={3} className="w-full px-3 py-2 sm:px-4 sm:py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0B4F6C] focus:border-transparent outline-none transition-all resize-none text-sm sm:text-base"/>
                 </div>
 
                 <div className="flex justify-end">
-                  <button
-                    type="submit"
-                    className="bg-[#01796F] text-white px-6 py-2 sm:px-8 sm:py-3 rounded-lg font-semibold hover:bg-[#016761] shadow-md hover:shadow-lg flex items-center gap-2 transition-all text-sm sm:text-base"
-                  >
-                    <Save className="w-4 h-4 sm:w-5 sm:h-5" />
+                  <button type="submit" className="bg-[#01796F] text-white px-6 py-2 sm:px-8 sm:py-3 rounded-lg font-semibold hover:bg-[#016761] shadow-md hover:shadow-lg flex items-center gap-2 transition-all text-sm sm:text-base">
+                    <Save className="w-4 h-4 sm:w-5 sm:h-5"/>
                     Save Changes
                   </button>
                 </div>
@@ -360,6 +274,5 @@ export default function Profile() {
           </div>
         </main>
       </div>
-    </div>
-  );
+    </div>);
 }
