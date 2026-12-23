@@ -690,12 +690,12 @@ const CareerIdentityPage: React.FC = () => {
                                             <button onClick={() => { setIsContactModalOpen(true); trackEvent('lets_talk', castIdParam || "profile", { source: sourceParam, type: 'contact_modal' }); }} className={`w-full py-4 rounded-2xl font-normal text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-all ${isHumanMode ? 'bg-amber-600 text-white hover:bg-amber-700' : themeTokens.actionButton}`}>
                                                 <Mail size={18}/>Contact
                                             </button>
-                                            <button onClick={() => window.open(`/final-result/${profile?.profile?.resumeId || castIdParam || 'profile'}`, '_blank')} className={`w-full py-4 rounded-2xl font-normal text-xs uppercase tracking-widest flex items-center justify-center gap-2 border shadow-sm active:scale-[0.98] transition-all ${isHumanMode
+                                            <a href={`/final-result/${profile?.profile?.resumeId || castIdParam || 'profile'}`} target="_blank" rel="noopener noreferrer" className={`w-full py-4 rounded-2xl font-normal text-xs uppercase tracking-widest flex items-center justify-center gap-2 border shadow-sm active:scale-[0.98] transition-all ${isHumanMode
                 ? 'bg-white text-stone-800 hover:bg-stone-50 border-amber-300'
                 : `${themeTokens.buttonSecondary}`}`}>
                                                 <FileText size={18} className={isHumanMode ? 'text-amber-600' : themeTokens.accentText}/>
                                                 View Digital Resume
-                                            </button>
+                                            </a>
                                             <button onClick={handleAppleWallet} disabled={walletLoading || walletActionLoading === 'apple'} className={`w-full py-4 rounded-2xl font-normal text-xs uppercase tracking-widest flex items-center justify-center gap-2 shadow-lg active:scale-[0.98] transition-all ${appleWalletReady || walletPassUrl
                 ? 'bg-black text-white hover:bg-slate-900'
                 : 'bg-slate-300 text-slate-500 cursor-not-allowed'}`}>
