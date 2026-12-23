@@ -23,7 +23,7 @@ setInterval(() => {
             store.delete(key);
         }
     }
-}, 60_000);
+}, 60_000).unref();
 
 export function rateLimit(req: Request, _res: Response, next: NextFunction): void {
     const key = req.user?.id || req.ip || 'unknown';

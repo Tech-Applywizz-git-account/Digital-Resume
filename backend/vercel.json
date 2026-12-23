@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm install --include=dev",
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "regions": ["pdx1"],
+  "build": {
+    "env": {
+      "NODEJS_HELPERS": "0",
+      "PUPPETEER_SKIP_DOWNLOAD": "true"
+    }
+  },
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 300,
+      "includeFiles": "dist/assets/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/api" }
+  ]
+}

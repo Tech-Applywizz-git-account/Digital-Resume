@@ -6,6 +6,7 @@
  */
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -19,6 +20,10 @@ import { environment } from './config/environment.js';
 
 export function createApp(): express.Application {
     const app = express();
+
+    // Vercel sets X-Forwarded-For itself. Without this every client shares one
+    // req.ip there, and so one rate-limit bucket.
+    if (process.env.VERCEL) app.set('trust proxy', 1);
 
     // ── Global Middleware ──────────────────────────────────────────
     app.use(helmet());
@@ -64,6 +69,7 @@ export function createApp(): express.Application {
         path.resolve(process.cwd(), '../public/logo2.jpg'),
         path.resolve(process.cwd(), '../logo2.jpg'),
         path.resolve(process.cwd(), 'public/logo2.jpg'),
+        fileURLToPath(new URL('./assets/logo2.jpg', import.meta.url)),
     ];
     app.get('/logo2.jpg', (_req, res) => {
         for (const candidate of logoCandidatePaths) {

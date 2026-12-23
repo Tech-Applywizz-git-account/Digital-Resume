@@ -1,6 +1,7 @@
 import sharp from 'sharp';
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import type { WalletCardData } from '../../wallet.types.js';
 
 // Apple Wallet storeCard strip image dimensions (@2x for Retina displays)
@@ -267,6 +268,7 @@ export class ApplePassAssetsService {
             path.resolve(process.cwd(), 'logo2.jpg'),
             path.resolve(process.cwd(), '../public/logo2.jpg'),
             path.resolve(process.cwd(), 'public/logo2.jpg'),
+            fileURLToPath(new URL('../../../../assets/logo2.jpg', import.meta.url)),
             '/Users/kodamsai2gmail.com/Desktop/Applywizz Projects/Digital-Resume/backend/src/assets/logo2.jpg',
             '/Users/kodamsai2gmail.com/Desktop/Applywizz Projects/Digital-Resume/logo2.jpg',
         ];

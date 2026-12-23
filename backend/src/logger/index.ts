@@ -8,7 +8,7 @@
 import pino from 'pino';
 import { environment } from '../config/environment.js';
 
-const transport = environment.nodeEnv !== 'production'
+const transport = environment.nodeEnv !== 'production' && !process.env.VERCEL
     ? {
         target: 'pino-pretty',
         options: {

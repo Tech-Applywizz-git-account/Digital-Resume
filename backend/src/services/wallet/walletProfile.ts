@@ -169,7 +169,8 @@ export async function loadWalletCardData(castId: string, record: any, userId: st
 
     const assets = await resolveCandidateAssets(version?.source_cast_id ?? castId, record, userId);
     if (version) {
-        const apiBase = process.env.BACKEND_PUBLIC_URL || process.env.API_BASE_URL || process.env.RENDER_EXTERNAL_URL;
+        const apiBase = process.env.BACKEND_PUBLIC_URL || process.env.API_BASE_URL || process.env.RENDER_EXTERNAL_URL ||
+            (process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`);
         const publicPage = publicCareerIdentityUrl(publicId);
         const assetBase = apiBase ? `${apiBase.replace(/\/$/, '')}/api/v1/career-identity/profile/public/${publicId}/assets` : null;
         assets.resumeUrl = assetBase ? `${assetBase}/resume` : publicPage;
