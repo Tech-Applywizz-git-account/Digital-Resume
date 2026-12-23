@@ -8,6 +8,11 @@ Confirmed AWS destination: digitalresume-s3/us-east-2. RDS database postgres. Fi
 NODE_ENV=production
 AUTH_PROVIDER=custom
 STORAGE_PROVIDER=s3
+AI_PROVIDER=anthropic
+ANTHROPIC_API_KEY=<existing-server-only-Anthropic-key>
+ANTHROPIC_WORKSPACE_ID=<existing-workspace-id>
+ANTHROPIC_MODEL=<existing-primary-model-or-default>
+ANTHROPIC_MAX_TOKENS=800
 DATABASE_URL=postgresql://digital_resume_service:<url-encoded-runtime-password>@<rds-endpoint>:5432/postgres
 DATABASE_SSL_MODE=verify-full
 DATABASE_CA_CERT=<PEM contents of the current AWS RDS CA bundle>
@@ -64,3 +69,7 @@ Current customAuth.routes cookie is SameSite=Lax. Direct credentialed calls from
 ## Same-origin routing implementation
 
 Production frontend builds now use relative /api/v1 URLs regardless of a stale VITE_API_BASE_URL. Vercel routes forward /api/v1/* to https://digital-resume-5d10.onrender.com/api/v1/* before filesystem/SPA handling. Existing legacy proxy paths are retained in the same routes array. Keep AUTH_COOKIE_SECURE=true and CORS_ORIGIN=https://digital-resume-bice.vercel.app. S3_ASSET_BASE_URL remains the HTTPS Render asset origin for public delivery. Deployment requires real browser verification of cookies, Origin/CSRF, session reload/logout, PDF and recording uploads (including proxy transfer limits), and signed downloads. Local build and auth tests do not establish Vercel proxy behavior.
+
+## Newer main-branch AI compatibility
+
+The migration runtime defaults to Anthropic, preserving current main's model discovery, fallback and thinking compatibility. Keep the existing deployment's ANTHROPIC settings server-side. Azure remains available only when AI_PROVIDER=azure is intentionally selected. The existing Claude usage table is included in the restored archive. Supplemental sql/rds/003_claude_usage.sql grants restricted runtime access; verify-claude-usage.mts checks source/target fields before applying those permissions. Provider credentials and real AI requests remain part of deployed acceptance.

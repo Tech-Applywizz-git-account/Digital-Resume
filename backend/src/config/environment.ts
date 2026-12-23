@@ -37,6 +37,8 @@ export interface Environment {
     azureDeployment:string;
     azureMaxTokens:number;
     azureModel:string;
+    aiProvider:'anthropic'|'azure';
+    anthropicMaxTokens:number;
 
     // Microsoft Graph (Email)
     tenantId: string;
@@ -95,7 +97,12 @@ if(selectedAuth!=='custom')throw new Error('This application requires AUTH_PROVI
 const selectedStorage=optionalEnv('STORAGE_PROVIDER','s3');
 if(selectedStorage!=='s3')throw new Error('This application requires STORAGE_PROVIDER=s3');
 
+const selectedAI=optionalEnv('AI_PROVIDER','anthropic');
+if(!['anthropic','azure'].includes(selectedAI))throw new Error('AI_PROVIDER must be anthropic or azure');
+
 export const environment: Environment = {
+    aiProvider:selectedAI as 'anthropic'|'azure',
+    anthropicMaxTokens:optionalEnvInt('ANTHROPIC_MAX_TOKENS',800),
     nodeEnv: optionalEnv('NODE_ENV', 'development'),
     authProvider:selectedAuth,
     storageProvider:selectedStorage,

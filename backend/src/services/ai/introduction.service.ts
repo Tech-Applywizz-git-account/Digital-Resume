@@ -4,8 +4,8 @@ import {readOwner,type OwnerIdentity} from '../../repositories/ownerAccess.js';
 import {AppError,ValidationError} from '../../types/errors.js';
 import {AzureUsageService} from './azureUsage.service.js';
 interface Settings{endpoint:string;apiKey:string;apiVersion:string;deployment:string;maxTokens:number;model?:string;systemPrompt?:string;history?:Array<{role:'user'|'assistant';content:string}>}
-export interface Completion{text:string;model?:string;deployment?:string;requestId?:string;usage?:{prompt_tokens?:number;completion_tokens?:number;total_tokens?:number};responseTimeMs?:number}
-interface Provider{generate(prompt:string):Promise<Completion>;failureMetadata?:{model:string;deployment:string}}
+export interface Completion{text:string;provider?:'azure'|'anthropic';model?:string;deployment?:string;requestId?:string;usage?:{prompt_tokens?:number;completion_tokens?:number;total_tokens?:number};responseTimeMs?:number}
+interface Provider{generate(prompt:string):Promise<Completion>;failureMetadata?:{model:string;deployment:string;provider?:'azure'|'anthropic'}}
 type Input={prompt:string;taskType:'generate_introduction'|'rerecording'};
 /** Same deployment-based request as the existing AzureOpenAI handler, with bounded timeout. */
 export function createAzureIntroductionProvider(settings:Settings,transport:typeof fetch=fetch):Provider{

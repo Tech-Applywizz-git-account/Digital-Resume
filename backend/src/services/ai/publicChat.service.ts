@@ -4,7 +4,7 @@ import type {Completion} from './introduction.service.js';
 import {AzureUsageService} from './azureUsage.service.js';
 import {AppError,ValidationError} from '../../types/errors.js';
 export interface PublicChatInput{resumeId:string;profileEmail?:string;resumeText:string;question:string;messages:Array<{role:'user'|'assistant';content:string}>;recruiterMode:boolean}
-interface Provider{generate(input:PublicChatInput):Promise<Completion>;failureMetadata?:{model:string;deployment:string}}
+interface Provider{generate(input:PublicChatInput):Promise<Completion>;failureMetadata?:{model:string;deployment:string;provider?:'azure'|'anthropic'}}
 export class PublicChatService{
  constructor(private readonly database:AuthSql,private readonly resumes:Pick<PublicResumeService,'resolve'|'resolveProfile'>,private readonly provider:Provider){}
  async answer(input:PublicChatInput){

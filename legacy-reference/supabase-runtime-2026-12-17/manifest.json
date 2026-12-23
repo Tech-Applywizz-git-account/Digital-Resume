@@ -31,9 +31,10 @@
   },
   {
     "source": "api/utils/tokenLogger.js",
-    "sha256_before_cleanup": "2d65eaaf746d75d389ebb87c2799e38a7b4876eb76e95d7fbe7eac2ce545b81d",
+    "sha256_before_cleanup": "85060087c1364385f910c548926a453ad92bc5c8a058e18e23b60c015ffd2297",
     "reference": "api/utils/tokenLogger.js.reference",
-    "redacted": false
+    "redacted": false,
+    "reference_revision": "main 4e70dc7 (updated during migration reconciliation)"
   },
   {
     "source": "api/v1/resumes/[...path].js",
