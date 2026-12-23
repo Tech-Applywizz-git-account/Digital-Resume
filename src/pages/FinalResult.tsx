@@ -1,3 +1,4 @@
+import {reservePendingTab,navigatePendingTab} from '../utils/pendingTab';
 import { apiUrl } from '../lib/apiBase';
 import { createAsyncTargetGuard } from '../services/asyncTargetGuard';
 import { getPublicResume, saveOwnerPortfolio } from '../services/publicResume';
@@ -592,6 +593,9 @@ const FinalResult: React.FC = () => {
         }
     };
     const handleDownloadEnhanced = async () => {
+        if(!resumeUrl)return;
+        const fallbackTab=reservePendingTab();
+        let usedFallback=false;
         try {
             if (!resumeUrl)
                 return;
@@ -631,11 +635,8 @@ const FinalResult: React.FC = () => {
                     window.URL.revokeObjectURL(downloadUrl);
                 }
                 catch (err) {
-                    const a = document.createElement("a");
-                    a.href = resumeUrl;
-                    a.download = downloadFileName;
-                    a.target = "_blank";
-                    a.click();
+                    usedFallback=navigatePendingTab(fallbackTab,resumeUrl);
+                    if(!usedFallback)showToast('Please allow popups and retry the resume download.','warning');
                 }
                 return;
             }
@@ -675,19 +676,16 @@ const FinalResult: React.FC = () => {
                 }
                 catch (finalErr) {
                     console.error("❌ Final fallback failed:", finalErr);
-                    const a = document.createElement("a");
-                    a.href = resumeUrl;
-                    a.download = downloadFileName;
-                    a.target = "_blank";
-                    a.click();
-                    showToast("Opening original resume in new tab", "warning");
+                    usedFallback=navigatePendingTab(fallbackTab,resumeUrl);
+                    if(!usedFallback)showToast('Please allow popups and retry the resume download.','warning');
+                    if(usedFallback)showToast("Opening original resume in new tab", "warning");
                 }
             }
         }
         catch (err) {
             console.error("Download process error:", err);
             showToast("Download failed", "error");
-        }
+        }finally{if(!usedFallback)fallbackTab?.close();}
     };
     return (<div className="min-h-screen bg-gray-50">
 

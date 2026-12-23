@@ -1,3 +1,4 @@
+import {reservePendingTab,navigatePendingTab} from './pendingTab';
 import { showToast } from "../components/ui/toast";
 
 /**
@@ -17,7 +18,7 @@ export const viewDocumentSafe = async (url: string, filename?: string) => {
   }
 
   // Open synchronously in the user-gesture turn so browsers don't block it after await.
-  const newTab = window.open('', '_blank');
+  const newTab = reservePendingTab();
   if (!newTab) {
     showToast("Please allow popups to view the resume", "warning");
     return;
@@ -30,10 +31,10 @@ export const viewDocumentSafe = async (url: string, filename?: string) => {
 
     const blob = await response.blob();
     const blobUrl = URL.createObjectURL(blob);
-    newTab.location.href = blobUrl;
+    if(!navigatePendingTab(newTab,blobUrl))URL.revokeObjectURL(blobUrl);
   } catch (err) {
     console.error("❌ Safe viewer failed:", err);
     // Fallback to direct navigation in the already-opened tab (avoids S3 CORS issues).
-    newTab.location.href = url;
+    navigatePendingTab(newTab,url);
   }
 };

@@ -1,3 +1,5 @@
+import {reservePendingTab,navigatePendingTab} from '../../../utils/pendingTab';
+import {showToast} from '../../../components/ui/toast';
 import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useParams } from 'react-router-dom';
 import { Mail, Layers, BadgeCheck, MapPin, Lightbulb, User, Linkedin, Menu, Loader2, AlertCircle, Sparkles, GraduationCap, X, Share2, Download, Play, FileText } from 'lucide-react';
@@ -400,6 +402,8 @@ const CareerIdentityPage: React.FC = () => {
     const handleDownloadResume = async () => {
         if (!resumeUrl)
             return;
+        const fallbackTab=reservePendingTab();
+        let usedFallback=false;
         setIsDownloadingResume(true);
         trackEvent('pdf_download', castIdParam || "profile", { source: sourceParam });
         trackClaritySmartEvent('resume_download');
@@ -419,15 +423,11 @@ const CareerIdentityPage: React.FC = () => {
             window.URL.revokeObjectURL(blobUrl);
         }
         catch {
-            const link = document.createElement('a');
-            link.href = resumeUrl;
-            link.setAttribute('download', `${(displayName || 'Resume').replace(/\s+/g, '_')}_resume.pdf`);
-            link.target = '_blank';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            usedFallback=navigatePendingTab(fallbackTab,resumeUrl);
+            if(!usedFallback)showToast('Please allow popups and retry the resume download.','warning');
         }
         finally {
+            if(!usedFallback)fallbackTab?.close();
             setIsDownloadingResume(false);
         }
     };
@@ -459,18 +459,13 @@ const CareerIdentityPage: React.FC = () => {
         if (!castIdParam)
             return;
         // Open synchronously in the user-gesture turn so browsers don't block it after await.
-        const popup = window.open('', '_blank');
+        const popup = reservePendingTab();
+        if(!popup){showToast('Please allow popups to open Google Wallet.','warning');return;}
         try {
             setWalletActionLoading('google');
             trackClaritySmartEvent('wallet_google_click');
             const saveUrl = await fetchGoogleWalletUrl(castIdParam);
-            if (popup) {
-                popup.opener = null;
-                popup.location.href = saveUrl;
-            }
-            else {
-                window.open(saveUrl, '_blank', 'noopener,noreferrer');
-            }
+            navigatePendingTab(popup,saveUrl);
         }
         catch {
             popup?.close();
