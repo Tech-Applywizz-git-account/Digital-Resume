@@ -16,32 +16,24 @@ export const viewDocumentSafe = async (url: string, filename?: string) => {
     return;
   }
 
+  // Open synchronously in the user-gesture turn so browsers don't block it after await.
+  const newTab = window.open('', '_blank');
+  if (!newTab) {
+    showToast("Please allow popups to view the resume", "warning");
+    return;
+  }
+
   try {
-    // We use the local proxy to avoid CORS issues if necessary, 
-    // though Supabase public URLs usually handle CORS.
-    // However, fetching directly is more reliable for blob creation.
+    // Fetching directly allows creating a blob URL that hides the underlying storage path.
     const response = await fetch(url);
     if (!response.ok) throw new Error("Could not fetch document");
 
     const blob = await response.blob();
-    
-    // Create a blob URL. This hides the original source.
-    // The browser will see something like: blob:https://digital-resume.vercel.app/65e9c0...
     const blobUrl = URL.createObjectURL(blob);
-    
-    // Open in a new tab
-    const newTab = window.open(blobUrl, '_blank');
-    
-    if (!newTab) {
-      showToast("Please allow popups to view the resume", "warning");
-    }
-
-    // Optional: Revoke the URL after some time to free memory, 
-    // but we can't do it immediately or the tab might fail to load.
-    // Usually, blob URLs persist for the session life.
+    newTab.location.href = blobUrl;
   } catch (err) {
     console.error("❌ Safe viewer failed:", err);
-    // Fallback to original URL if blob creation fails (worst case)
-    window.open(url, '_blank');
+    // Fallback to direct navigation in the already-opened tab (avoids S3 CORS issues).
+    newTab.location.href = url;
   }
 };
